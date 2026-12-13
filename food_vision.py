@@ -17,8 +17,16 @@ import os
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
-import cv2
-import numpy as np
+try:
+    import cv2
+except ImportError:
+    cv2 = None
+
+try:
+    import numpy as np
+except ImportError:
+    np = None
+
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 import food_knowledge
