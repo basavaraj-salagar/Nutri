@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+
+{% block title %}Saved AI Food Analysis #{{ analysis.id }} - NutriTrack{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+    <div>
+        <a href="{{ url_for('history_view') }}" style="color: var(--primary); font-weight: 700; font-size: 0.85rem; text-decoration: none;">
+            &larr; Back to Meal History
+        </a>
+        <h1 style="color: var(--primary-dark); font-size: 1.75rem; font-weight: 800; margin-top: 0.25rem;">
+            📋 Saved AI Food Analysis Report #{{ analysis.id }}
+        </h1>
+        <p style="color: var(--text-muted); font-size: 0.92rem;">
+            Meal Date: <strong>{{ analysis.meal_date }}</strong> &bull;
+            Category: <strong>{{ analysis.meal_type }}</strong> &bull;
+            Analyzed At: <strong>{{ analysis.created_at }}</strong>
+        </p>
+    </div>
+    <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+        <a href="{{ url_for('upload_view') }}" class="btn btn-primary">📸 Analyze Another Photo</a>
+        <a href="{{ url_for('summary_view', date=analysis.meal_date) }}" class="btn btn-outline">📊 View Daily Summary</a>
+    </div>
+</div>
+
+<!-- Images & Totals -->
+<div class="grid-2" style="gap: 1.5rem; margin-bottom: 1.5rem;">
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-header">
+            <h2 class="card-title">🖼️ Meal Photographs</h2>
+            <span class="badge badge-all">Ref: {{ analysis.reference_type }}</span>
+        </div>
+        <div style="display: grid; grid-template-columns: {% if analysis.annotated_image_path %}1fr 1fr{% else %}1fr{% endif %}; gap: 0.75rem;">
+            {% if analysis.image_path %}
+            <div style="text-align: center;">
+                <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600; display: block; margin-bottom: 0.3rem;">Uploaded Original</span>
+                <img src="{{ url_for('uploaded_file', filename=analysis.image_path) }}" alt="Uploaded Meal" style="max-height: 220px; max-width: 100%; border-radius: 8px; border: 1px solid var(--border); object-fit: cover;">
+            </div>
+            {% endif %}
+            {% if analysis.annotated_image_path %}
+            <div style="text-align: center;">
+                <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600; display: block; margin-bottom: 0.3rem;">Segmented Regions</span>
+                <img src="{{ url_for('uploaded_file', filename=analysis.annotated_image_path) }}" alt="Segmented Meal" style="max-height: 220px; max-width: 100%; border-radius: 8px; border: 1px solid var(--border); object-fit: cover;">
+            </div>
+            {% endif %}
+        </div>
+
+        {% if analysis.recognized_foods %}
+        <div style="margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border);">
+            <strong style="font-size: 0.84rem; color: var(--text-dark); display: block; margin-bottom: 0.4rem;">
+                🤖 Top AI Predictions Recorded:
+            </strong>
+            <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                {% for rf in analysis.recognized_foods %}
+                <span class="badge badge-all" style="text-transform: none;">{{ rf.name }} ({{ rf.confidence_pct }}%)</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-header">
+            <h2 class="card-title">📊 Confirmed Meal Totals</h2>
+            <span class="badge badge-vegan">{{ analysis['items']|length }} item(s)</span>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1rem;">
+            <div class="metric-box" style="padding: 0.75rem; border-top: 3px solid var(--primary);">
+                <span class="metric-label" style="font-size: 0.72rem;">Calories</span>
+                <div class="metric-value" style="font-size: 1.4rem; color: var(--primary);">
+                    {{ analysis.total_calories|round(1) if analysis.total_calories is not none else 'N/A' }}
+                </div>
+                <span class="metric-sub">kcal</span>
+            </div>
+            <div class="metric-box" style="padding: 0.75rem; border-top: 3px solid #2563eb;">
+                <span class="metric-label" style="font-size: 0.72rem;">Protein</span>
+                <div class="metric-value" style="font-size: 1.4rem; color: #2563eb;">
+                    {{ (analysis.total_protein|string + 'g') if analysis.total_protein is not none else 'N/A' }}
+                </div>
+            </div>
+            <div class="metric-box" style="padding: 0.75rem; border-top: 3px solid #d97706;">
+                <span class="metric-label" style="font-size: 0.72rem;">Carbs</span>
+                <div class="metric-value" style="font-size: 1.4rem; color: #d97706;">
+                    {{ (analysis.total_carbs|string + 'g') if analysis.total_carbs is not none else 'N/A' }}
+                </div>
+            </div>
+            <div class="metric-box" style="padding: 0.75rem; border-top: 3px solid #dc2626;">
+                <span class="metric-label" style="font-size: 0.72rem;">Fat</span>
+                <div class="metric-value" style="font-size: 1.4rem; color: #dc2626;">
+                    {{ (analysis.total_fat|string + 'g') if analysis.total_fat is not none else 'N/A' }}
+                </div>
+            </div>
+            <div class="metric-box" style="padding: 0.75rem; border-top: 3px solid #16a34a;">
+                <span class="metric-label" style="font-size: 0.72rem;">Fiber</span>
+                <div class="metric-value" style="font-size: 1.3rem; color: #16a34a;">
+                    {{ (analysis.total_fiber|string + 'g') if analysis.total_fiber is not none else 'N/A' }}
+                </div>
+            </div>
+            <div class="metric-box" style="padding: 0.75rem; border-top: 3px solid #8b5cf6;">
+                <span class="metric-label" style="font-size: 0.72rem;">Sugar / Weight</span>
+                <div class="metric-value" style="font-size: 1.15rem; color: #8b5cf6;">
+                    {{ (analysis.total_portion_grams|round(0)|int|string + 'g') if analysis.total_portion_grams is not none else 'N/A' }}
+                </div>
+                <span class="metric-sub">Sugar: {{ (analysis.total_sugar|string + 'g') if analysis.total_sugar is not none else 'N/A' }}</span>
+            </div>
+        </div>
+
+        <div style="height: 185px; position: relative;">
+            <canvas id="savedReportChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Itemized Breakdown -->
+<h2 style="color: var(--primary-dark); font-size: 1.25rem; font-weight: 800; margin-bottom: 0.85rem;">
+    🍽️ Confirmed Food Items & Sources
+</h2>
+
+{% for item in analysis['items'] %}
+<div class="ai-food-card">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem;">
+        <div>
+            <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--primary-dark); margin: 0 0 0.35rem 0;">
+                #{{ loop.index }} {{ item.confirmed_name }}
+            </h3>
+            <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                <span class="badge badge-all">{{ item.category }}</span>
+                <span class="badge badge-veg">{{ item.diet_type }}</span>
+                <span class="badge badge-inferred">{{ item.cooking_method }}</span>
+                {% if item.recognized_name and item.recognized_name != item.confirmed_name %}
+                <span class="badge" style="background: #fef3c7; color: #92400e;">AI initial guess: {{ item.recognized_name }}</span>
+                {% endif %}
+            </div>
+        </div>
+        <div style="text-align: right;">
+            <span class="badge badge-source-usda" style="text-transform: none;">📚 {{ item.nutrition_source }}</span>
+            <div style="font-size: 0.85rem; font-weight: 700; margin-top: 0.35rem;">
+                Portion: {{ item.portion_grams if item.portion_grams is not none else 'N/A' }} g
+            </div>
+        </div>
+    </div>
+
+    <div class="ai-nutrient-grid" style="margin-bottom: 0.75rem;">
+        <div class="ai-nutrient-cell"><span class="n-label">Calories</span><span class="n-val">{{ item.calories if item.calories is not none else 'N/A' }}{% if item.calories is not none %} kcal{% endif %}</span></div>
+        <div class="ai-nutrient-cell"><span class="n-label">Protein</span><span class="n-val">{{ item.protein if item.protein is not none else 'N/A' }}{% if item.protein is not none %}g{% endif %}</span></div>
+        <div class="ai-nutrient-cell"><span class="n-label">Carbs</span><span class="n-val">{{ item.carbs if item.carbs is not none else 'N/A' }}{% if item.carbs is not none %}g{% endif %}</span></div>
+        <div class="ai-nutrient-cell"><span class="n-label">Fat</span><span class="n-val">{{ item.fat if item.fat is not none else 'N/A' }}{% if item.fat is not none %}g{% endif %}</span></div>
+        <div class="ai-nutrient-cell"><span class="n-label">Fiber</span><span class="n-val">{{ item.fiber if item.fiber is not none else 'N/A' }}{% if item.fiber is not none %}g{% endif %}</span></div>
+        <div class="ai-nutrient-cell"><span class="n-label">Sugar</span><span class="n-val">{{ item.sugar if item.sugar is not none else 'N/A' }}{% if item.sugar is not none %}g{% endif %}</span></div>
+        {% for mk, mv in item.other_nutrients.items() %}
+        <div class="ai-nutrient-cell"><span class="n-label">{{ mk|replace('_', ' ') }}</span><span class="n-val">{{ mv }}</span></div>
+        {% endfor %}
+    </div>
+
+    {% if item.inferred_ingredients %}
+    <div style="font-size: 0.82rem; color: var(--text-muted);">
+        <strong>Inferred Ingredients (AI estimate):</strong> {{ item.inferred_ingredients|join(', ') }}
+    </div>
+    {% endif %}
+</div>
+{% endfor %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof Chart === 'undefined') return;
+    const pro = {{ analysis.total_protein or 0 }} * 4;
+    const carb = {{ analysis.total_carbs or 0 }} * 4;
+    const fat = {{ analysis.total_fat or 0 }} * 9;
+    const ctx = document.getElementById('savedReportChart')?.getContext('2d');
+    if (ctx) {
+        new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Protein (kcal)', 'Carbs (kcal)', 'Fat (kcal)'],
+                datasets: [{
+                    data: [pro, carb, fat],
+                    backgroundColor: ['#2563eb', '#d97706', '#dc2626'],
+                    borderWidth: 2,
+                    borderColor: '#ffffff'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '62%',
+                plugins: { legend: { position: 'bottom' } }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

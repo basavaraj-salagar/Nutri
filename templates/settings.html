@@ -143,12 +143,16 @@ function toggleDarkModeFromSettings(checked) {
         slider.style.backgroundColor = 'var(--primary)';
         knob.style.left = '25px';
         document.documentElement.setAttribute('data-theme', 'dark');
-        localStorage.setItem('theme', 'dark');
+        localStorage.setItem('nutritrack_theme', 'dark');
+        const icon = document.getElementById('theme_icon');
+        if (icon) icon.innerText = '☀️';
     } else {
         slider.style.backgroundColor = '#cbd5e1';
         knob.style.left = '3px';
-        document.documentElement.removeAttribute('data-theme');
-        localStorage.setItem('theme', 'light');
+        document.documentElement.setAttribute('data-theme', 'light');
+        localStorage.setItem('nutritrack_theme', 'light');
+        const icon = document.getElementById('theme_icon');
+        if (icon) icon.innerText = '🌙';
     }
 
     fetch('/api/toggle-dark-mode', {

@@ -23,3 +23,7 @@ static/uploads/*
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Backups & Local Env
+_backup_snapshot/
+.env

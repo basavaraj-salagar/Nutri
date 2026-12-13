@@ -1,23 +1,21 @@
 {% extends "base.html" %}
 
-{% block title %}Meal Upload & AI Food Recognition - NutriTrack{% endblock %}
+{% block title %}Quick Meal Entry - NutriTrack{% endblock %}
 
 {% block content %}
 <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
     <div>
-        <h1 style="color: var(--primary-dark); font-size: 1.75rem; font-weight: 800; display: flex; align-items: center; gap: 0.6rem;">
-            <span>📸</span> Meal Recognition & Upload
+        <h1 style="color: var(--primary); font-size: 1.78rem; font-weight: 800; display: flex; align-items: center; gap: 0.6rem;">
+            <i data-lucide="plus-circle" style="width: 24px; height: 24px; color: var(--secondary);"></i>
+            <span>Quick Meal Entry</span>
         </h1>
-        <p style="color: var(--text-muted); font-size: 0.95rem; margin-top: 0.25rem;">
-            Upload a food photo, snap with your camera, or enter recipe ingredients for automated AI recognition & portion estimation.
+        <p style="color: var(--text-muted); font-size: 0.94rem; margin-top: 0.25rem;">
+            Log meals in seconds using our 77+ food catalog or enter custom recipe ingredients to calculate nutrition automatically.
         </p>
     </div>
     <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-        <span class="badge" style="background: var(--primary-light); color: var(--primary-dark); font-weight: 700; font-size: 0.85rem; padding: 0.4rem 0.8rem; border-radius: 20px;">
-            🥗 77+ Foods Seeded
-        </span>
-        <span class="badge" style="background: var(--secondary-light); color: var(--secondary); font-weight: 700; font-size: 0.85rem; padding: 0.4rem 0.8rem; border-radius: 20px;">
-            ⚡ Instant AI
+        <span class="badge" style="background: var(--primary-light); color: var(--primary-dark); font-weight: 700; font-size: 0.82rem; padding: 0.38rem 0.82rem; border-radius: 20px;">
+            77+ Foods Cataloged
         </span>
     </div>
 </div>
@@ -45,115 +43,38 @@
     </div>
 </div>
 
-<!-- Two-Column Layout -->
-<div class="grid-2" style="gap: 1.5rem; margin-bottom: 2rem;">
-    
+<!-- Two-Column Quick Meal Entry Layout -->
+<div class="grid-2" style="gap: 1.5rem; margin-bottom: 2rem; align-items: start;">
     <!-- ------------------------------------------------------------------- -->
-    <!-- Option A: Upload Food Photo -->
+    <!-- Option A: Quick Search & 1-Click Food Logger (77+ Items) -->
     <!-- ------------------------------------------------------------------- -->
-    <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
-        <div>
-            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 2px solid var(--primary-light); padding-bottom: 0.75rem;">
-                <h2 class="card-title" style="font-size: 1.2rem; color: var(--primary-dark); display: flex; align-items: center; gap: 0.5rem;">
-                    <span>📷</span> Option A: Upload Food Photo
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+            <div>
+                <h2 class="card-title" style="font-size: 1.15rem; color: var(--primary-dark); display: flex; align-items: center; gap: 0.5rem;">
+                    <span>🔍</span> Quick Food Logger (77+ Items)
                 </h2>
-                <span class="badge" style="background: var(--primary-light); color: var(--primary); font-weight: 700; font-size: 0.78rem;">
-                    AI Vision
-                </span>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0.2rem 0 0 0;">
+                    Instantly search our standard nutrition database and log items in 1 click.
+                </p>
             </div>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <label for="quick_db_meal_type" style="font-size: 0.85rem; font-weight: 600; margin: 0;">Log As:</label>
+                <select id="quick_db_meal_type" class="form-control" style="width: auto; padding: 0.35rem 0.65rem; font-size: 0.85rem;">
+                    <option value="Breakfast">Breakfast</option>
+                    <option value="Lunch" selected>Lunch</option>
+                    <option value="Dinner">Dinner</option>
+                    <option value="Snacks">Snacks</option>
+                </select>
+            </div>
+        </div>
 
-            <form id="image_upload_form" method="POST" action="{{ url_for('upload_view') }}" enctype="multipart/form-data">
-                <input type="hidden" name="input_type" value="image">
-                <input type="hidden" id="photo_selected_category" name="meal_type" value="Lunch">
-
-                <!-- Drag-and-Drop Dropzone -->
-                <div class="form-group" style="margin-bottom: 1.25rem;">
-                    <label style="font-weight: 600; font-size: 0.9rem; margin-bottom: 0.5rem; display: block;">
-                        Food Photo (JPG, JPEG, PNG, WEBP)
-                    </label>
-
-                    <div id="dropzone_container" class="dropzone" style="border: 2px dashed #94a3b8; border-radius: 12px; padding: 2rem 1.25rem; text-align: center; background: #ffffff; cursor: pointer; transition: all 0.25s ease;" onclick="document.getElementById('meal_image').click();">
-                        
-                        <!-- Initial Prompt State -->
-                        <div id="dropzone_prompt">
-                            <span style="font-size: 2.8rem; display: block; margin-bottom: 0.5rem;">📸</span>
-                            <p style="font-weight: 700; color: var(--primary-dark); font-size: 1rem; margin-bottom: 0.25rem;">
-                                Drag & drop meal photo here or browse files
-                            </p>
-                            <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.5rem;">
-                                Max file size: 16 MB &bull; Supports JPG, JPEG, PNG, WEBP
-                            </p>
-                            <span class="badge" style="background: #f1f5f9; color: #475569; font-size: 0.75rem;">
-                                💡 Tip: You can also press Ctrl+V to paste a copied image!
-                            </span>
-                        </div>
-
-                        <!-- Live Image Preview Container -->
-                        <div id="image_preview_box" style="display: none; text-align: center;">
-                            <img id="image_preview_img" src="" alt="Selected Meal Preview" 
-                                 style="max-height: 220px; max-width: 100%; border-radius: 10px; border: 2px solid var(--primary); box-shadow: 0 4px 15px rgba(0,0,0,0.1); object-fit: contain;">
-                            
-                            <div id="image_preview_meta" style="margin-top: 0.6rem; font-size: 0.88rem; font-weight: 700; color: var(--primary);"></div>
-                            
-                            <!-- Action Buttons: Change or Clear -->
-                            <div style="display: flex; gap: 0.5rem; justify-content: center; margin-top: 0.75rem;">
-                                <button type="button" class="btn btn-outline" style="padding: 0.35rem 0.85rem; font-size: 0.82rem; border-radius: 6px;" onclick="changeImageSelection(event)">
-                                    🔄 Change Photo
-                                </button>
-                                <button type="button" class="btn btn-outline" style="padding: 0.35rem 0.85rem; font-size: 0.82rem; color: #dc2626; border-color: #fca5a5; background: #fff1f2; border-radius: 6px;" onclick="clearImageSelection(event)">
-                                    ❌ Clear / Remove
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Hidden Inputs for File Picker and Camera -->
-                    <input type="file" id="meal_image" name="meal_image" class="form-control" style="display: none;" accept="image/jpeg,image/png,image/webp,image/jpg" onchange="handleFileSelected(this)">
-                    <input type="file" id="camera_image" class="form-control" style="display: none;" accept="image/*" capture="environment" onchange="handleCameraCaptured(this)">
-
-                    <!-- Action Buttons: Browse and Camera -->
-                    <div style="display: flex; gap: 0.6rem; margin-top: 0.75rem;">
-                        <button type="button" class="btn btn-outline" style="flex: 1; padding: 0.5rem; font-size: 0.88rem; display: flex; align-items: center; justify-content: center; gap: 0.4rem; font-weight: 600;" onclick="document.getElementById('meal_image').click();">
-                            📁 Browse Files
-                        </button>
-                        <button type="button" class="btn btn-outline" style="flex: 1; padding: 0.5rem; font-size: 0.88rem; display: flex; align-items: center; justify-content: center; gap: 0.4rem; font-weight: 600;" onclick="document.getElementById('camera_image').click();">
-                            📸 Snap Camera
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Optional Dish Name Input -->
-                <div class="form-group" style="margin-bottom: 1.25rem;">
-                    <label for="photo_dish_name" style="display: flex; justify-content: space-between; font-weight: 600; font-size: 0.9rem; margin-bottom: 0.4rem;">
-                        <span>Dish Name <span style="font-weight: normal; color: var(--text-muted);">(Optional)</span></span>
-                        <span style="font-size: 0.78rem; color: var(--primary); font-weight: 600;">✨ Improves AI Accuracy</span>
-                    </label>
-                    <input type="text" id="photo_dish_name" name="food_hint" class="form-control" placeholder="e.g. Chicken Biryani, Paneer Dosa, Dal Tadka..." style="padding: 0.65rem 0.85rem;">
-                    
-                    <!-- 10 Popular Food Suggestion Chips -->
-                    <div style="margin-top: 0.75rem;">
-                        <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 0.4rem;">
-                            Popular Food Suggestions:
-                        </span>
-                        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
-                            <span class="chip" onclick="setPhotoChip('Chicken Biryani')">🍗 Chicken Biryani</span>
-                            <span class="chip" onclick="setPhotoChip('Egg Rice')">🍳 Egg Rice</span>
-                            <span class="chip" onclick="setPhotoChip('Paneer Rice')">🧀 Paneer Rice</span>
-                            <span class="chip" onclick="setPhotoChip('Rice and Dal')">🍛 Rice and Dal</span>
-                            <span class="chip" onclick="setPhotoChip('Masala Dosa')">🥞 Masala Dosa</span>
-                            <span class="chip" onclick="setPhotoChip('Idli and Sambar')">🥟 Idli and Sambar</span>
-                            <span class="chip" onclick="setPhotoChip('Chapati and Curry')">🫓 Chapati and Curry</span>
-                            <span class="chip" onclick="setPhotoChip('Veg Fried Rice')">🍚 Veg Fried Rice</span>
-                            <span class="chip" onclick="setPhotoChip('Chicken Fried Rice')">🍗 Chicken Fried Rice</span>
-                            <span class="chip" onclick="setPhotoChip('Pizza')">🍕 Pizza</span>
-                        </div>
-                    </div>
-                </div>
-
-                <button type="submit" id="submit_photo_btn" class="btn btn-primary" style="width: 100%; padding: 0.8rem; font-size: 1rem; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 0.5rem; box-shadow: 0 4px 10px rgba(40, 122, 69, 0.25);">
-                    ⚡ Analyze Photo & Estimate Nutrition
-                </button>
-            </form>
+        <div class="form-group" style="margin-bottom: 1rem;">
+            <input type="text" id="quick_db_search" class="form-control" placeholder="Search any food (e.g., Apple, Boiled Egg, Chicken Biryani, Dosa, Paneer, Rice, Almonds...)" oninput="searchDatabaseFoods(this.value)">
+        </div>
+        
+        <div id="quick_search_results" style="display: grid; grid-template-columns: 1fr; gap: 0.65rem;">
+            <!-- Dynamically populated via /api/search -->
         </div>
     </div>
 
@@ -164,7 +85,7 @@
         <div>
             <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 2px solid var(--secondary-light); padding-bottom: 0.75rem;">
                 <h2 class="card-title" style="font-size: 1.2rem; color: #c2410c; display: flex; align-items: center; gap: 0.5rem;">
-                    <span>✍️</span> Option B: Enter Meal Ingredients
+                    <span>✍️</span> Enter Meal Ingredients
                 </h2>
                 <button type="button" id="voice_input_btn" class="btn btn-outline" style="padding: 0.25rem 0.65rem; font-size: 0.8rem; border-radius: 6px;" onclick="startVoiceRecognition()">
                     🎙️ Speak Meal
@@ -353,39 +274,6 @@
         <button type="button" id="save_analyzed_meal_btn" class="btn btn-primary" style="padding: 0.75rem 1.75rem; font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem;" onclick="saveAnalyzedMealToDiary()">
             💾 Save Meal to Diary ➔
         </button>
-    </div>
-</div>
-
-<!-- ----------------------------------------------------------------------- -->
-<!-- Option C: Quick Search & 1-Click Food Logger (77+ Items) -->
-<!-- ----------------------------------------------------------------------- -->
-<div class="card" style="margin-bottom: 1.5rem;">
-    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
-        <div>
-            <h2 class="card-title" style="font-size: 1.15rem; color: var(--primary-dark); display: flex; align-items: center; gap: 0.5rem;">
-                <span>🔍</span> Quick Food Logger (77+ Items)
-            </h2>
-            <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0.2rem 0 0 0;">
-                Instantly search our standard nutrition database and log items without photos or recipes.
-            </p>
-        </div>
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <label for="quick_db_meal_type" style="font-size: 0.85rem; font-weight: 600; margin: 0;">Log As:</label>
-            <select id="quick_db_meal_type" class="form-control" style="width: auto; padding: 0.35rem 0.65rem; font-size: 0.85rem;">
-                <option value="Breakfast">Breakfast</option>
-                <option value="Lunch" selected>Lunch</option>
-                <option value="Dinner">Dinner</option>
-                <option value="Snacks">Snacks</option>
-            </select>
-        </div>
-    </div>
-
-    <div class="form-group" style="margin-bottom: 1rem;">
-        <input type="text" id="quick_db_search" class="form-control" placeholder="Search any food (e.g., Apple, Boiled Egg, Chicken Biryani, Dosa, Paneer, Rice, Almonds...)" oninput="searchDatabaseFoods(this.value)">
-    </div>
-    
-    <div id="quick_search_results" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.75rem;">
-        <!-- Dynamically populated via /api/search -->
     </div>
 </div>
 
@@ -592,145 +480,8 @@ function selectMealCategory(category) {
         }
     });
 
-    // Update hidden form inputs
-    const photoCat = document.getElementById('photo_selected_category');
-    if (photoCat) photoCat.value = category;
-
     const quickCat = document.getElementById('quick_db_meal_type');
     if (quickCat) quickCat.value = category;
-}
-
-// -------------------------------------------------------------------------
-// Option A: Image Upload & Preview Handling
-// -------------------------------------------------------------------------
-const dropzone = document.getElementById('dropzone_container');
-const fileInput = document.getElementById('meal_image');
-const previewBox = document.getElementById('image_preview_box');
-const previewImg = document.getElementById('image_preview_img');
-const previewMeta = document.getElementById('image_preview_meta');
-const promptBox = document.getElementById('dropzone_prompt');
-const photoForm = document.getElementById('image_upload_form');
-const submitPhotoBtn = document.getElementById('submit_photo_btn');
-
-if (dropzone) {
-    ['dragenter', 'dragover'].forEach(eventName => {
-        dropzone.addEventListener(eventName, (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            dropzone.style.borderColor = 'var(--primary)';
-            dropzone.style.background = '#f0fdf4';
-            dropzone.style.transform = 'scale(1.01)';
-        });
-    });
-
-    ['dragleave', 'drop'].forEach(eventName => {
-        dropzone.addEventListener(eventName, (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            dropzone.style.borderColor = '#94a3b8';
-            dropzone.style.background = '#ffffff';
-            dropzone.style.transform = 'scale(1)';
-        });
-    });
-
-    dropzone.addEventListener('drop', (e) => {
-        const dt = e.dataTransfer;
-        if (dt && dt.files && dt.files.length > 0) {
-            fileInput.files = dt.files;
-            displayImagePreview(dt.files[0]);
-        }
-    });
-}
-
-// Clipboard Paste (Ctrl+V)
-window.addEventListener('paste', function(e) {
-    const items = (e.clipboardData || window.clipboardData).items;
-    if (!items) return;
-    for (let i = 0; i < items.length; i++) {
-        if (items[i].type.indexOf('image') !== -1) {
-            const blob = items[i].getAsFile();
-            const file = new File([blob], "pasted_meal_photo.png", { type: blob.type });
-            const dataTransfer = new DataTransfer();
-            dataTransfer.items.add(file);
-            fileInput.files = dataTransfer.files;
-            displayImagePreview(file);
-            break;
-        }
-    }
-});
-
-function handleFileSelected(input) {
-    if (input.files && input.files[0]) {
-        displayImagePreview(input.files[0]);
-    }
-}
-
-function handleCameraCaptured(input) {
-    if (input.files && input.files[0]) {
-        fileInput.files = input.files;
-        displayImagePreview(input.files[0]);
-    }
-}
-
-function displayImagePreview(file) {
-    if (!file || !file.type.startsWith('image/')) {
-        alert('Please choose a valid image file (JPG, PNG, WEBP).');
-        return;
-    }
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        previewImg.src = e.target.result;
-        const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
-        previewMeta.innerText = `✅ ${file.name} (${sizeMb} MB)`;
-        promptBox.style.display = 'none';
-        previewBox.style.display = 'block';
-    };
-    reader.readAsDataURL(file);
-}
-
-function clearImageSelection(event) {
-    if (event) {
-        event.preventDefault();
-        event.stopPropagation();
-    }
-    fileInput.value = '';
-    previewImg.src = '';
-    previewBox.style.display = 'none';
-    promptBox.style.display = 'block';
-    if (submitPhotoBtn) {
-        submitPhotoBtn.disabled = false;
-        submitPhotoBtn.innerHTML = '⚡ Analyze Photo & Estimate Nutrition';
-        submitPhotoBtn.style.opacity = '1';
-    }
-}
-
-function changeImageSelection(event) {
-    if (event) {
-        event.preventDefault();
-        event.stopPropagation();
-    }
-    fileInput.click();
-}
-
-function setPhotoChip(dishName) {
-    document.getElementById('photo_dish_name').value = dishName;
-    const recipeDish = document.getElementById('recipe_dish_name');
-    if (recipeDish && !recipeDish.value) {
-        recipeDish.value = dishName;
-    }
-}
-
-if (photoForm) {
-    photoForm.addEventListener('submit', function(e) {
-        if (!fileInput.files || fileInput.files.length === 0) {
-            e.preventDefault();
-            alert('Please select, drag & drop, or capture a meal photo first.');
-            return;
-        }
-        submitPhotoBtn.disabled = true;
-        submitPhotoBtn.innerHTML = '🤖 Analyzing meal photo with AI...';
-        submitPhotoBtn.style.opacity = '0.85';
-    });
 }
 
 // -------------------------------------------------------------------------
@@ -931,7 +682,7 @@ function saveAnalyzedMealToDiary() {
     const payload = {
         dish_name: lastAnalyzedData.dish_name,
         meal_type: currentSelectedCategory,
-        meal_date: new Date().toISOString().split('T')[0],
+        meal_date: new Date().toLocaleDateString('en-CA'),
         calories: lastAnalyzedData.total_calories,
         protein: lastAnalyzedData.total_protein,
         carbs: lastAnalyzedData.total_carbs,

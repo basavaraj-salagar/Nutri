@@ -1,0 +1,913 @@
+{% extends "base.html" %}
+
+{% block title %}AI Food Analysis Dashboard - NutriTrack{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
+    <div>
+        <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem; flex-wrap: wrap;">
+            <a href="{{ url_for('upload_view') }}" style="color: var(--primary); font-weight: 700; font-size: 0.85rem; text-decoration: none;">
+                &larr; Upload Another Photo / Manual Entry
+            </a>
+            <span class="badge badge-vegan">Food-101 + OpenAI CLIP + DETR + CLIPSeg</span>
+            <span class="badge badge-source-usda">USDA FoodData Central</span>
+        </div>
+        <h1 style="color: var(--primary-dark); font-size: 1.75rem; font-weight: 800;">
+            🔬 AI Food Analysis Dashboard
+        </h1>
+        <p style="color: var(--text-muted); font-size: 0.92rem;">
+            Review AI predictions, inspect segmented food regions, adjust gram portions, select USDA FoodData Central matches, and save to your history.
+        </p>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <button type="button" class="btn btn-outline" onclick="addManualFoodItem()">
+            ➕ Add Food Manually
+        </button>
+        {% if analysis.success %}
+        <button type="button" class="btn btn-primary" onclick="saveAnalysisToHistory()" id="top_save_btn">
+            ✅ Confirm & Save to History
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODULE 6: 10-Stage Live AI Analysis Workflow Tracker                   -->
+<!-- ====================================================================== -->
+<div class="card" style="padding: 1rem 1.25rem; margin-bottom: 1.25rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
+        <strong style="font-size: 0.92rem; color: var(--primary-dark);">
+            ⚙️ AI Analysis Workflow Status (Real Execution Telemetry)
+        </strong>
+        <span style="font-size: 0.78rem; color: var(--text-muted);">
+            Each stage reflects actual backend execution — no simulated results.
+        </span>
+    </div>
+    <div class="ai-workflow-track" id="workflow_track">
+        {% for st in analysis.workflow_stages %}
+        <div class="ai-stage-pill stage-{{ st.status }}" title="{{ st.detail }}">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.25rem;">
+                <strong style="font-size: 0.76rem;">{{ loop.index }}. {{ st.label }}</strong>
+                <span>
+                    {% if st.status == 'completed' %}✅
+                    {% elif st.status == 'warning' %}⚠️
+                    {% elif st.status == 'action_required' %}📝
+                    {% elif st.status == 'failed' %}❌
+                    {% elif st.status == 'skipped' %}⏭️
+                    {% else %}⏳{% endif %}
+                </span>
+            </div>
+            <span style="font-size: 0.7rem; line-height: 1.25; opacity: 0.9;">{{ st.detail }}</span>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODULE 8: Error / Non-Food / Low-Confidence Alert Banner               -->
+<!-- ====================================================================== -->
+{% if not analysis.success %}
+<div class="card" style="border-left: 5px solid #dc2626; background: #fef2f2; margin-bottom: 1.5rem;">
+    <h2 style="color: #991b1b; font-size: 1.2rem; font-weight: 800; margin-bottom: 0.5rem;">
+        ❌ Could Not Complete Automatic Food Recognition ({{ analysis.error.code if analysis.error else 'ERROR' }})
+    </h2>
+    <p style="color: #7f1d1d; font-size: 0.95rem; margin-bottom: 1rem;">
+        {{ analysis.error.message if analysis.error else 'The uploaded image could not be recognized as food.' }}
+    </p>
+    <p style="color: #7f1d1d; font-size: 0.85rem; margin-bottom: 1rem;">
+        <strong>Honesty Guarantee:</strong> NutriTrack never fabricates food recognition or nutrition values for unrecognized or non-food images.
+    </p>
+    <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+        <a href="{{ url_for('upload_view') }}" class="btn btn-primary">📸 Upload Another Food Photo</a>
+        <button type="button" class="btn btn-outline" onclick="addManualFoodItem()" style="background: #fff;">
+            ✍️ Enter Food Manually Below & Lookup USDA
+        </button>
+    </div>
+</div>
+{% endif %}
+
+{% if analysis.vision and analysis.vision.warnings %}
+<div class="card" style="border-left: 5px solid #f59e0b; background: #fffbeb; padding: 1rem 1.25rem; margin-bottom: 1.25rem;">
+    <strong style="color: #92400e; display: block; margin-bottom: 0.35rem;">⚠️ Recognition & Portion Advisories</strong>
+    <ul style="margin-left: 1.25rem; font-size: 0.88rem; color: #78350f; line-height: 1.5;">
+        {% for w in analysis.vision.warnings %}
+        <li>{{ w }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<!-- ====================================================================== -->
+<!-- MODULE 5: Main Split Panel (Photo + Top-5 Predictions | Totals + Charts) -->
+<!-- ====================================================================== -->
+<div class="grid-2" style="gap: 1.5rem; margin-bottom: 1.5rem;">
+    <!-- Left Column: Uploaded Image + Segmentation Overlay + Top 5 Predictions -->
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-header" style="flex-wrap: wrap; gap: 0.5rem;">
+            <h2 class="card-title">📷 Food Photograph & Segmentation</h2>
+            {% if analysis.annotated_image_filename %}
+            <div style="display: flex; gap: 0.35rem;">
+                <button type="button" id="btn_show_seg" class="btn btn-primary" style="padding: 0.3rem 0.7rem; font-size: 0.78rem;" onclick="toggleImageView('seg')">
+                    🧩 Segmented Overlay
+                </button>
+                <button type="button" id="btn_show_orig" class="btn btn-outline" style="padding: 0.3rem 0.7rem; font-size: 0.78rem;" onclick="toggleImageView('orig')">
+                    🖼️ Original Photo
+                </button>
+            </div>
+            {% endif %}
+        </div>
+
+        <div style="text-align: center; background: var(--bg-light); border: 1px solid var(--border); border-radius: 10px; padding: 0.75rem; margin-bottom: 1rem;">
+            {% if analysis.annotated_image_filename %}
+                <img id="img_seg_view" src="{{ url_for('uploaded_file', filename=analysis.annotated_image_filename) }}"
+                     alt="Segmented Food Regions" style="max-height: 310px; max-width: 100%; border-radius: 8px; object-fit: contain;">
+                <img id="img_orig_view" src="{{ url_for('uploaded_file', filename=analysis.image_filename) }}"
+                     alt="Uploaded Food Photo" style="display: none; max-height: 310px; max-width: 100%; border-radius: 8px; object-fit: contain;">
+            {% elif analysis.image_filename %}
+                <img src="{{ url_for('uploaded_file', filename=analysis.image_filename) }}"
+                     alt="Uploaded Food Photo" style="max-height: 310px; max-width: 100%; border-radius: 8px; object-fit: contain;">
+            {% else %}
+                <p style="color: var(--text-muted); padding: 2rem 0;">No photograph preview available.</p>
+            {% endif %}
+            {% if analysis.vision and analysis.vision.image_meta %}
+            <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.45rem;">
+                {{ analysis.vision.image_meta.format }} &bull; {{ analysis.vision.image_meta.width }}&times;{{ analysis.vision.image_meta.height }} px &bull; {{ analysis.vision.image_meta.size_mb }} MB
+                {% if analysis.vision.plate_info %}
+                    &bull; <span style="color: var(--primary); font-weight: 700;">Plate/Bowl Circle Detected</span>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Top 5 AI Predictions -->
+        {% if analysis.vision and analysis.vision.top_5_predictions %}
+        <div style="margin-bottom: 1.25rem;">
+            <h3 style="font-size: 0.95rem; font-weight: 700; color: var(--primary-dark); margin-bottom: 0.6rem;">
+                🏆 Top 5 AI Predictions (Click to Apply to Item #1)
+            </h3>
+            <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                {% for pred in analysis.vision.top_5_predictions %}
+                <div style="background: var(--bg-light); border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.75rem; cursor: pointer;"
+                     onclick="applyPredictionToItem(0, {{ pred.name|tojson }})" title="Click to set Item #1 to {{ pred.name }}">
+                    <div style="display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 0.25rem;">
+                        <strong>{{ loop.index }}. {{ pred.name }}</strong>
+                        <span style="font-weight: 700; color: var(--primary);">{{ pred.confidence_pct }}%</span>
+                    </div>
+                    <div class="ai-confidence-bar-bg">
+                        <div class="ai-confidence-bar-fill" style="width: {{ [pred.confidence_pct, 100]|min }}%;"></div>
+                    </div>
+                    <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 0.2rem;">
+                        Model: {{ pred.source_models }}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Plate & Scale Calibration Box (Module 3) -->
+        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 0.85rem;">
+            <strong style="font-size: 0.88rem; color: var(--primary-dark); display: block; margin-bottom: 0.4rem;">
+                📏 Reference Calibration for Portion Estimation
+            </strong>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                <select id="dash_reference_type" class="form-control" style="flex: 1; min-width: 190px; padding: 0.45rem 0.65rem; font-size: 0.84rem;">
+                    {% for key, preset in reference_presets.items() %}
+                    <option value="{{ key }}" {% if analysis.calibration and analysis.calibration.reference_type == key %}selected{% endif %}>
+                        {{ preset.label }}
+                    </option>
+                    {% endfor %}
+                    <option value="custom_cm" {% if analysis.calibration and analysis.calibration.reference_type == 'custom_cm' %}selected{% endif %}>Custom Plate Diameter (cm)</option>
+                </select>
+                <input type="number" id="dash_custom_diameter" step="0.5" min="5" max="60" placeholder="cm"
+                       class="form-control" style="width: 80px; padding: 0.45rem; font-size: 0.84rem; display: {% if analysis.calibration and analysis.calibration.reference_type == 'custom_cm' %}block{% else %}none{% endif %};">
+                <button type="button" class="btn btn-outline" style="padding: 0.45rem 0.8rem; font-size: 0.82rem; background: #fff;" onclick="recalibrateAllPortions()">
+                    🔄 Recalibrate
+                </button>
+            </div>
+            <div id="calibration_note_text" style="font-size: 0.78rem; color: #166534; margin-top: 0.45rem;">
+                {{ analysis.calibration.calibration_note if analysis.calibration else 'No reference calibration active.' }}
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Meal Totals + Chart.js + Limitations -->
+    <div class="card" style="margin-bottom: 0; display: flex; flex-direction: column; justify-content: space-between;">
+        <div>
+            <div class="card-header">
+                <h2 class="card-title">📊 Nutrition Totals & Charts</h2>
+                <span class="badge badge-all" id="total_items_badge">{{ analysis['items']|length }} item(s)</span>
+            </div>
+
+            <!-- 6 Summary Metric Cards -->
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1.25rem;">
+                <div class="metric-box" style="border-top: 3px solid var(--primary); padding: 0.75rem;">
+                    <span class="metric-label" style="font-size: 0.72rem;">Calories</span>
+                    <div class="metric-value" id="meal_tot_cal" style="font-size: 1.5rem; color: var(--primary);">--</div>
+                    <span class="metric-sub">kcal</span>
+                </div>
+                <div class="metric-box" style="border-top: 3px solid #2563eb; padding: 0.75rem;">
+                    <span class="metric-label" style="font-size: 0.72rem;">Protein</span>
+                    <div class="metric-value" id="meal_tot_pro" style="font-size: 1.5rem; color: #2563eb;">--</div>
+                    <span class="metric-sub">grams</span>
+                </div>
+                <div class="metric-box" style="border-top: 3px solid #d97706; padding: 0.75rem;">
+                    <span class="metric-label" style="font-size: 0.72rem;">Carbs</span>
+                    <div class="metric-value" id="meal_tot_carb" style="font-size: 1.5rem; color: #d97706;">--</div>
+                    <span class="metric-sub">grams</span>
+                </div>
+                <div class="metric-box" style="border-top: 3px solid #dc2626; padding: 0.75rem;">
+                    <span class="metric-label" style="font-size: 0.72rem;">Total Fat</span>
+                    <div class="metric-value" id="meal_tot_fat" style="font-size: 1.5rem; color: #dc2626;">--</div>
+                    <span class="metric-sub">grams</span>
+                </div>
+                <div class="metric-box" style="border-top: 3px solid #16a34a; padding: 0.75rem;">
+                    <span class="metric-label" style="font-size: 0.72rem;">Fiber</span>
+                    <div class="metric-value" id="meal_tot_fiber" style="font-size: 1.35rem; color: #16a34a;">--</div>
+                    <span class="metric-sub">if reported</span>
+                </div>
+                <div class="metric-box" style="border-top: 3px solid #8b5cf6; padding: 0.75rem;">
+                    <span class="metric-label" style="font-size: 0.72rem;">Total Weight</span>
+                    <div class="metric-value" id="meal_tot_grams" style="font-size: 1.35rem; color: #8b5cf6;">--</div>
+                    <span class="metric-sub">confirmed g</span>
+                </div>
+            </div>
+
+            <!-- Charts Row -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: center; margin-bottom: 1rem;">
+                <div style="height: 200px; position: relative;">
+                    <canvas id="analysisMacroDoughnut"></canvas>
+                </div>
+                <div style="height: 200px; position: relative;">
+                    <canvas id="analysisGramBarChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Portion Estimation Limitations Transparency Box -->
+        <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 0.85rem; font-size: 0.8rem; color: var(--text-muted);">
+            <strong style="color: var(--text-dark); display: block; margin-bottom: 0.3rem;">
+                ℹ️ Transparency: Verified Data vs. AI Estimates
+            </strong>
+            <ul style="margin-left: 1.1rem; line-height: 1.45;">
+                <li><span class="badge badge-source-usda" style="font-size: 0.68rem;">USDA FoodData Central</span> values come directly from FDC records; missing nutrients are shown as <em>Not reported (N/A)</em> and never replaced with 0.</li>
+                <li><span class="badge badge-inferred" style="font-size: 0.68rem;">AI Inferred</span> ingredients & cooking methods are culinary approximations and may differ from your recipe.</li>
+                <li>Image pixel area alone cannot measure food height, density, or hidden cooking oil/ghee — always verify gram weights below.</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODULE 2, 3, 4: Individual Editable Food Analysis Cards                -->
+<!-- ====================================================================== -->
+<div style="display: flex; justify-content: space-between; align-items: center; margin: 1.5rem 0 0.9rem 0; flex-wrap: wrap; gap: 0.75rem;">
+    <h2 style="color: var(--primary-dark); font-size: 1.35rem; font-weight: 800;">
+        🍽️ Identified Food Items & USDA Nutrition Breakdown
+    </h2>
+    <button type="button" class="btn btn-outline" onclick="addManualFoodItem()">
+        ➕ Add Another Food Item
+    </button>
+</div>
+
+<div id="food_cards_container">
+    <!-- Rendered dynamically by JavaScript from initial state so edits, USDA lookups & gram scaling stay in sync -->
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODULE 7: Confirm & Save to Meal History                               -->
+<!-- ====================================================================== -->
+<div class="card" style="border-top: 4px solid var(--primary); background: #f0fdf4; margin-top: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem;">
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap; flex: 1;">
+            <div>
+                <label for="save_meal_date" style="font-size: 0.82rem; font-weight: 700; display: block; margin-bottom: 0.3rem;">Meal Date</label>
+                <input type="date" id="save_meal_date" value="{{ today_date }}" class="form-control" style="padding: 0.45rem 0.65rem; background: #fff;">
+            </div>
+            <div>
+                <label for="save_meal_type" style="font-size: 0.82rem; font-weight: 700; display: block; margin-bottom: 0.3rem;">Meal Category</label>
+                <select id="save_meal_type" class="form-control" style="padding: 0.45rem 0.65rem; background: #fff;">
+                    <option value="Breakfast" {% if meal_type == 'Breakfast' %}selected{% endif %}>Breakfast</option>
+                    <option value="Lunch" {% if meal_type == 'Lunch' %}selected{% endif %}>Lunch</option>
+                    <option value="Dinner" {% if meal_type == 'Dinner' %}selected{% endif %}>Dinner</option>
+                    <option value="Snack" {% if meal_type in ('Snack', 'Snacks') %}selected{% endif %}>Snack</option>
+                </select>
+            </div>
+            <div style="flex: 1; min-width: 200px;">
+                <label for="save_meal_notes" style="font-size: 0.82rem; font-weight: 700; display: block; margin-bottom: 0.3rem;">Notes (Optional)</label>
+                <input type="text" id="save_meal_notes" class="form-control" placeholder="e.g. Homemade with minimal oil..." style="padding: 0.45rem 0.65rem; background: #fff;">
+            </div>
+        </div>
+        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+            <a href="{{ url_for('upload_view') }}" class="btn btn-outline" style="background: #fff;">⬅ Discard</a>
+            <button type="button" id="save_history_btn" class="btn btn-primary" style="padding: 0.75rem 1.5rem; font-weight: 800;" onclick="saveAnalysisToHistory()">
+                💾 Confirm & Save Meal to History
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Initial server-computed analysis state
+const ANALYSIS_STATE = {{ analysis|tojson }};
+let itemsState = ANALYSIS_STATE.items || [];
+let macroDoughnutChart = null;
+let gramBarChart = null;
+
+function esc(str) {
+    return String(str === null || str === undefined ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function fmtNutrient(val, unit = '') {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) {
+        return '<span class="n-na">Not reported (N/A)</span>';
+    }
+    return `<span class="n-val">${val}${unit}</span>`;
+}
+
+function toggleImageView(mode) {
+    const segImg = document.getElementById('img_seg_view');
+    const origImg = document.getElementById('img_orig_view');
+    const btnSeg = document.getElementById('btn_show_seg');
+    const btnOrig = document.getElementById('btn_show_orig');
+    if (!segImg || !origImg) return;
+    if (mode === 'seg') {
+        segImg.style.display = 'inline-block';
+        origImg.style.display = 'none';
+        btnSeg.className = 'btn btn-primary';
+        btnOrig.className = 'btn btn-outline';
+    } else {
+        segImg.style.display = 'none';
+        origImg.style.display = 'inline-block';
+        btnOrig.className = 'btn btn-primary';
+        btnSeg.className = 'btn btn-outline';
+    }
+}
+
+document.getElementById('dash_reference_type')?.addEventListener('change', function() {
+    const customInput = document.getElementById('dash_custom_diameter');
+    if (customInput) {
+        customInput.style.display = this.value === 'custom_cm' ? 'block' : 'none';
+    }
+});
+
+function dietBadgeClass(dietType) {
+    const d = (dietType || '').toLowerCase();
+    if (d.includes('non-veg')) return 'badge-nonveg';
+    if (d.includes('egg')) return 'badge-egg';
+    if (d.includes('veg')) return 'badge-veg';
+    return 'badge-all';
+}
+
+function renderFoodCards() {
+    const container = document.getElementById('food_cards_container');
+    document.getElementById('total_items_badge').innerText = `${itemsState.length} item(s)`;
+
+    if (!itemsState.length) {
+        container.innerHTML = `
+            <div class="card" style="text-align: center; padding: 2rem;">
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">No food items currently in this analysis.</p>
+                <button type="button" class="btn btn-primary" onclick="addManualFoodItem()">➕ Add Food Item Manually</button>
+            </div>
+        `;
+        refreshTotalsAndCharts();
+        return;
+    }
+
+    container.innerHTML = itemsState.map((item, idx) => {
+        const nutr = item.nutrition || {};
+        const vals = nutr.nutrients || {};
+        const portion = item.portion || {};
+        const usda = item.usda_search || {};
+        const candidates = usda.candidates || [];
+        const srcType = nutr.source_type || 'none';
+        const srcBadgeClass = srcType === 'usda' ? 'badge-source-usda' : (srcType === 'local_db' ? 'badge-source-local' : 'badge-nonveg');
+
+        const candidateOptions = candidates.map(c => {
+            const selected = String(c.fdc_id) === String(usda.selected_fdc_id) ? 'selected' : '';
+            const cals100 = c.nutrients_per_100g && c.nutrients_per_100g.calories !== null ? `${c.nutrients_per_100g.calories} kcal/100g` : 'kcal N/A';
+            return `<option value="${esc(c.fdc_id)}" ${selected}>${esc(c.description)} [${esc(c.data_type)}] (${cals100})</option>`;
+        }).join('');
+
+        const inferredIngs = (item.inferred_ingredients || []).map(ing =>
+            `<span class="badge badge-inferred" style="font-size: 0.74rem; text-transform: none;">${esc(ing)}</span>`
+        ).join(' ');
+
+        const top5Buttons = (item.top_5 || []).map(p =>
+            `<button type="button" class="chip" style="font-size: 0.73rem;" onclick="applyPredictionToItem(${idx}, ${JSON.stringify(p.name).replace(/"/g, '&quot;')})">${esc(p.name)} (${p.confidence_pct}%)</button>`
+        ).join(' ');
+
+        const manualHighlight = portion.requires_manual_weight ? 'border: 2px solid #f59e0b; background: #fffbeb;' : '';
+
+        return `
+        <div class="ai-food-card" id="food_card_${idx}">
+            <!-- Card Header -->
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; border-bottom: 1px solid var(--border); padding-bottom: 0.85rem; margin-bottom: 1rem;">
+                <div style="flex: 1; min-width: 240px;">
+                    <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.4rem;">
+                        <span class="badge" style="background: var(--primary); color: #fff;">Region #${idx + 1}</span>
+                        <span class="badge badge-all">${esc(item.category || 'General')}</span>
+                        <span class="badge ${dietBadgeClass(item.diet_type)}">${esc(item.diet_type || 'Unverified')}</span>
+                        ${item.confidence_pct ? `<span class="badge badge-vegan">${item.confidence_pct}% AI confidence</span>` : '<span class="badge badge-all">Manual Entry</span>'}
+                    </div>
+                    <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center;">
+                        <input type="text" id="food_name_input_${idx}" value="${esc(item.confirmed_name)}"
+                               class="form-control" style="max-width: 280px; font-weight: 700; font-size: 1rem; padding: 0.4rem 0.65rem;"
+                               placeholder="Correct food name...">
+                        <button type="button" class="btn btn-primary" style="padding: 0.42rem 0.85rem; font-size: 0.82rem;" onclick="updateFoodName(${idx})">
+                            🔍 Update & Search USDA
+                        </button>
+                    </div>
+                    ${top5Buttons ? `<div style="margin-top: 0.5rem; display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center;"><span style="font-size: 0.74rem; color: var(--text-muted); font-weight: 600;">Region Top Predictions:</span> ${top5Buttons}</div>` : ''}
+                </div>
+
+                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 0.45rem;">
+                    <span class="badge ${srcBadgeClass}" style="font-size: 0.76rem; text-transform: none;">
+                        📚 ${esc(nutr.source_label || 'No database record matched')}
+                    </span>
+                    <button type="button" class="btn btn-outline" style="padding: 0.3rem 0.65rem; font-size: 0.78rem; color: #dc2626; border-color: #fca5a5;" onclick="removeFoodItem(${idx})">
+                        🗑️ Remove Item
+                    </button>
+                </div>
+            </div>
+
+            <!-- Two-Column Body: Culinary & Portion | USDA Selection & Nutrients -->
+            <div class="grid-2" style="gap: 1.25rem;">
+                <!-- Left: Portion & Culinary Inference -->
+                <div>
+                    <div style="border-radius: 10px; padding: 0.85rem; border: 1px solid var(--border); background: var(--bg-light); margin-bottom: 0.9rem; ${manualHighlight}">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.45rem;">
+                            <label for="grams_input_${idx}" style="font-weight: 700; font-size: 0.88rem; margin: 0;">
+                                ⚖️ Portion Weight (grams):
+                            </label>
+                            <div style="display: flex; align-items: center; gap: 0.4rem;">
+                                <input type="number" id="grams_input_${idx}" min="1" max="3000" step="5"
+                                       value="${item.working_grams || 100}"
+                                       class="form-control" style="width: 95px; padding: 0.38rem 0.5rem; font-weight: 800; text-align: center;"
+                                       onchange="updatePortionGrams(${idx}, this.value)">
+                                <span style="font-weight: 700; font-size: 0.85rem;">g</span>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+                            ${[50, 100, 150, 200, 250, 300].map(g =>
+                                `<button type="button" class="chip" style="font-size: 0.72rem;" onclick="updatePortionGrams(${idx}, ${g})">${g}g</button>`
+                            ).join('')}
+                        </div>
+                        <p style="font-size: 0.79rem; color: ${portion.requires_manual_weight ? '#92400e' : 'var(--text-muted)'}; margin: 0; line-height: 1.4;">
+                            ${esc(portion.status_message || '')}
+                        </p>
+                    </div>
+
+                    <div style="font-size: 0.84rem; margin-bottom: 0.7rem;">
+                        <strong>🍳 Cooking Method <span class="badge badge-inferred" style="font-size: 0.68rem;">AI Inferred</span>:</strong>
+                        <span style="color: var(--text-dark);">${esc(item.cooking_method || 'Not clearly identifiable')}</span>
+                    </div>
+
+                    <div style="font-size: 0.84rem;">
+                        <strong style="display: block; margin-bottom: 0.35rem;">
+                            🥘 Main Ingredients <span class="badge badge-inferred" style="font-size: 0.68rem;">Inferred — not verified from photo</span>:
+                        </strong>
+                        <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                            ${inferredIngs || '<span style="color: var(--text-muted);">No ingredients inferred.</span>'}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: USDA Match Selector + Nutrient Grid -->
+                <div>
+                    <div style="margin-bottom: 0.85rem;">
+                        <label style="font-size: 0.82rem; font-weight: 700; display: block; margin-bottom: 0.35rem;">
+                            🏛️ Select USDA FoodData Central Record & Preparation:
+                        </label>
+                        ${candidates.length ? `
+                        <select class="form-control" style="font-size: 0.83rem; padding: 0.45rem 0.6rem; margin-bottom: 0.45rem;" onchange="selectUsdaRecord(${idx}, this.value)">
+                            ${candidateOptions}
+                        </select>
+                        ${(usda.status === 'rate_limited' || usda.status === 'api_error') ? `<div style="padding: 0.4rem 0.65rem; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; font-size: 0.76rem; color: #92400e; margin-bottom: 0.45rem;">⚠️ ${esc(usda.message)}</div>` : ''}
+                        ` : `
+                        <div style="padding: 0.55rem 0.75rem; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; font-size: 0.8rem; color: #991b1b; margin-bottom: 0.45rem;">
+                            ${esc(usda.message || 'No matching USDA record found. Try searching a broader ingredient name below.')}
+                        </div>
+                        `}
+                        <div style="display: flex; gap: 0.4rem;">
+                            <input type="text" id="usda_custom_q_${idx}" class="form-control" placeholder="Search USDA (e.g. lentil curry, dosa, chicken breast)..." style="font-size: 0.8rem; padding: 0.38rem 0.6rem;">
+                            <button type="button" class="btn btn-outline" style="padding: 0.38rem 0.75rem; font-size: 0.78rem; white-space: nowrap;" onclick="searchUsdaCustom(${idx})">
+                                🔎 Search USDA
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Nutrients Grid (Missing nutrients shown as N/A, NEVER 0) -->
+                    <div class="ai-nutrient-grid">
+                        <div class="ai-nutrient-cell">
+                            <span class="n-label">Calories</span>
+                            ${fmtNutrient(vals.calories, ' kcal')}
+                        </div>
+                        <div class="ai-nutrient-cell">
+                            <span class="n-label">Protein</span>
+                            ${fmtNutrient(vals.protein, 'g')}
+                        </div>
+                        <div class="ai-nutrient-cell">
+                            <span class="n-label">Carbohydrates</span>
+                            ${fmtNutrient(vals.carbs, 'g')}
+                        </div>
+                        <div class="ai-nutrient-cell">
+                            <span class="n-label">Total Fat</span>
+                            ${fmtNutrient(vals.fat, 'g')}
+                        </div>
+                        <div class="ai-nutrient-cell">
+                            <span class="n-label">Dietary Fiber</span>
+                            ${fmtNutrient(vals.fiber, 'g')}
+                        </div>
+                        <div class="ai-nutrient-cell">
+                            <span class="n-label">Total Sugars</span>
+                            ${fmtNutrient(vals.sugar, 'g')}
+                        </div>
+                        <div class="ai-nutrient-cell">
+                            <span class="n-label">Saturated Fat</span>
+                            ${fmtNutrient(vals.saturated_fat, 'g')}
+                        </div>
+                        <div class="ai-nutrient-cell">
+                            <span class="n-label">Sodium</span>
+                            ${fmtNutrient(vals.sodium, ' mg')}
+                        </div>
+                        <div class="ai-nutrient-cell">
+                            <span class="n-label">Potassium</span>
+                            ${fmtNutrient(vals.potassium, ' mg')}
+                        </div>
+                        <div class="ai-nutrient-cell">
+                            <span class="n-label">Calcium</span>
+                            ${fmtNutrient(vals.calcium, ' mg')}
+                        </div>
+                        <div class="ai-nutrient-cell">
+                            <span class="n-label">Iron</span>
+                            ${fmtNutrient(vals.iron, ' mg')}
+                        </div>
+                        <div class="ai-nutrient-cell">
+                            <span class="n-label">Vitamin C</span>
+                            ${fmtNutrient(vals.vitamin_c, ' mg')}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        `;
+    }).join('');
+
+    refreshTotalsAndCharts();
+}
+
+function refreshTotalsAndCharts() {
+    fetch('/api/analysis/recalculate-totals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: itemsState })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (!res.success) return;
+        const t = res.totals;
+        document.getElementById('meal_tot_cal').innerText = t.calories !== null ? Math.round(t.calories) : 'N/A';
+        document.getElementById('meal_tot_pro').innerText = t.protein !== null ? `${t.protein}g` : 'N/A';
+        document.getElementById('meal_tot_carb').innerText = t.carbs !== null ? `${t.carbs}g` : 'N/A';
+        document.getElementById('meal_tot_fat').innerText = t.fat !== null ? `${t.fat}g` : 'N/A';
+        document.getElementById('meal_tot_fiber').innerText = t.fiber !== null ? `${t.fiber}g` : 'N/A';
+        document.getElementById('meal_tot_grams').innerText = t.total_grams !== null ? `${t.total_grams}g` : 'N/A';
+
+        renderCharts(t);
+    })
+    .catch(err => console.error(err));
+}
+
+function renderCharts(totals) {
+    if (typeof Chart === 'undefined') return;
+    const pCal = (totals.protein || 0) * 4;
+    const cCal = (totals.carbs || 0) * 4;
+    const fCal = (totals.fat || 0) * 9;
+
+    const dCtx = document.getElementById('analysisMacroDoughnut')?.getContext('2d');
+    if (dCtx) {
+        if (macroDoughnutChart) macroDoughnutChart.destroy();
+        macroDoughnutChart = new Chart(dCtx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Protein (kcal)', 'Carbs (kcal)', 'Fat (kcal)'],
+                datasets: [{
+                    data: [pCal, cCal, fCal],
+                    backgroundColor: ['#2563eb', '#d97706', '#dc2626'],
+                    borderColor: '#ffffff',
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '62%',
+                plugins: {
+                    legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 11 } } }
+                }
+            }
+        });
+    }
+
+    const bCtx = document.getElementById('analysisGramBarChart')?.getContext('2d');
+    if (bCtx) {
+        if (gramBarChart) gramBarChart.destroy();
+        gramBarChart = new Chart(bCtx, {
+            type: 'bar',
+            data: {
+                labels: ['Protein', 'Carbs', 'Fat', 'Fiber', 'Sugar'],
+                datasets: [{
+                    label: 'Grams (reported)',
+                    data: [
+                        totals.protein || 0,
+                        totals.carbs || 0,
+                        totals.fat || 0,
+                        totals.fiber || 0,
+                        totals.sugar || 0
+                    ],
+                    backgroundColor: ['#2563eb', '#d97706', '#dc2626', '#16a34a', '#8b5cf6'],
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    }
+}
+
+function recalculateItemAt(idx, overrides = {}) {
+    const cur = itemsState[idx];
+    if (!cur) return;
+    const refType = document.getElementById('dash_reference_type')?.value || 'auto';
+    const customDiam = document.getElementById('dash_custom_diameter')?.value || '';
+    const imgMeta = (ANALYSIS_STATE.vision && ANALYSIS_STATE.vision.image_meta) || { width: 640, height: 480 };
+
+    const payload = {
+        food_name: overrides.food_name !== undefined ? overrides.food_name : cur.confirmed_name,
+        grams: overrides.grams !== undefined ? overrides.grams : cur.working_grams,
+        selected_fdc_id: overrides.selected_fdc_id !== undefined ? overrides.selected_fdc_id : (cur.usda_search && cur.usda_search.selected_fdc_id),
+        region_data: {
+            region_index: cur.region_index,
+            name: cur.recognized_name,
+            confidence: cur.confidence,
+            confidence_pct: cur.confidence_pct,
+            top_5: cur.top_5,
+            bbox: cur.bbox,
+            region_source: cur.region_source,
+            area_ratio: (cur.portion && cur.portion.area_pct_image ? cur.portion.area_pct_image / 100.0 : 0.35),
+        },
+        plate_info: ANALYSIS_STATE.vision ? ANALYSIS_STATE.vision.plate_info : null,
+        image_area_px: (imgMeta.width || 640) * (imgMeta.height || 480),
+        reference_type: refType,
+        custom_diameter_cm: customDiam
+    };
+
+    fetch('/api/analysis/recalculate-item', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success && res.item) {
+            itemsState[idx] = res.item;
+            renderFoodCards();
+            showToast(`Updated ${res.item.confirmed_name} (${res.item.working_grams}g)`, 'success');
+        }
+    })
+    .catch(err => {
+        console.error(err);
+        showToast('Failed to recalculate item nutrition.', 'error');
+    });
+}
+
+function applyPredictionToItem(idx, foodName) {
+    if (!itemsState[idx]) {
+        addManualFoodItem(foodName);
+        return;
+    }
+    recalculateItemAt(idx, { food_name: foodName, selected_fdc_id: null, grams: null });
+}
+
+function updateFoodName(idx) {
+    const input = document.getElementById(`food_name_input_${idx}`);
+    const newName = (input && input.value || '').trim();
+    if (!newName) {
+        showToast('Please enter a food name.', 'warning');
+        return;
+    }
+    recalculateItemAt(idx, { food_name: newName, selected_fdc_id: null, grams: null });
+}
+
+function updatePortionGrams(idx, gramsVal) {
+    const g = parseFloat(gramsVal);
+    if (Number.isNaN(g) || g <= 0) {
+        showToast('Portion weight must be greater than 0 grams.', 'warning');
+        return;
+    }
+    recalculateItemAt(idx, { grams: g });
+}
+
+function selectUsdaRecord(idx, fdcId) {
+    recalculateItemAt(idx, { selected_fdc_id: fdcId });
+}
+
+function searchUsdaCustom(idx) {
+    const qInput = document.getElementById(`usda_custom_q_${idx}`);
+    const q = (qInput && qInput.value || '').trim();
+    if (!q) {
+        showToast('Enter a search term for USDA FoodData Central.', 'warning');
+        return;
+    }
+    fetch('/api/usda/search?q=' + encodeURIComponent(q))
+        .then(r => r.json())
+        .then(res => {
+            const cands = (res.records || []).concat(res.fallback_records || []);
+            if (!cands.length) {
+                showToast(res.message || `No USDA matches found for "${q}".`, 'warning');
+                return;
+            }
+            itemsState[idx].usda_search = {
+                status: res.status,
+                message: res.message,
+                using_demo_key: res.using_demo_key,
+                candidates: cands,
+                selected_fdc_id: cands[0].fdc_id
+            };
+            recalculateItemAt(idx, { selected_fdc_id: cands[0].fdc_id });
+        })
+        .catch(() => showToast('USDA search request failed.', 'error'));
+}
+
+function recalibrateAllPortions() {
+    const refType = document.getElementById('dash_reference_type')?.value || 'auto';
+    const customDiam = document.getElementById('dash_custom_diameter')?.value || '';
+    const imgMeta = (ANALYSIS_STATE.vision && ANALYSIS_STATE.vision.image_meta) || { width: 640, height: 480 };
+
+    Promise.all(itemsState.map((item, idx) =>
+        fetch('/api/analysis/recalculate-item', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                food_name: item.confirmed_name,
+                grams: null,
+                selected_fdc_id: item.usda_search ? item.usda_search.selected_fdc_id : null,
+                region_data: {
+                    region_index: item.region_index,
+                    name: item.recognized_name,
+                    confidence: item.confidence,
+                    confidence_pct: item.confidence_pct,
+                    top_5: item.top_5,
+                    bbox: item.bbox,
+                    region_source: item.region_source,
+                    area_ratio: (item.portion && item.portion.area_pct_image ? item.portion.area_pct_image / 100.0 : 0.35),
+                },
+                plate_info: ANALYSIS_STATE.vision ? ANALYSIS_STATE.vision.plate_info : null,
+                image_area_px: (imgMeta.width || 640) * (imgMeta.height || 480),
+                reference_type: refType,
+                custom_diameter_cm: customDiam
+            })
+        }).then(r => r.json())
+    )).then(results => {
+        results.forEach((res, idx) => {
+            if (res.success && res.item) {
+                itemsState[idx] = res.item;
+            }
+            if (res.calibration && document.getElementById('calibration_note_text')) {
+                document.getElementById('calibration_note_text').innerText = res.calibration.calibration_note || '';
+            }
+        });
+        renderFoodCards();
+        showToast('Portions recalibrated against selected reference.', 'info');
+    });
+}
+
+function addManualFoodItem(initialName = '') {
+    const foodName = initialName || prompt('Enter the food name to look up in USDA FoodData Central (e.g., Masala Dosa, Steamed Rice, Dal Tadka):');
+    if (!foodName || !foodName.trim()) return;
+
+    fetch('/api/analysis/recalculate-item', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            food_name: foodName.trim(),
+            grams: 150,
+            reference_type: 'none'
+        })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success && res.item) {
+            res.item.region_index = itemsState.length;
+            itemsState.push(res.item);
+            renderFoodCards();
+            showToast(`Added ${res.item.confirmed_name}`, 'success');
+        }
+    })
+    .catch(() => showToast('Failed to look up food item.', 'error'));
+}
+
+function removeFoodItem(idx) {
+    itemsState.splice(idx, 1);
+    renderFoodCards();
+}
+
+function saveAnalysisToHistory() {
+    if (!itemsState.length) {
+        showToast('Please add or confirm at least one food item before saving.', 'warning');
+        return;
+    }
+
+    const saveBtn = document.getElementById('save_history_btn');
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.innerText = '💾 Saving...';
+    }
+
+    const formattedItems = itemsState.map((it, idx) => {
+        const nutr = it.nutrition || {};
+        const vals = nutr.nutrients || {};
+        const other = {};
+        ['saturated_fat', 'sodium', 'potassium', 'calcium', 'iron', 'cholesterol', 'vitamin_c', 'vitamin_a'].forEach(k => {
+            if (vals[k] !== null && vals[k] !== undefined) other[k] = vals[k];
+        });
+        return {
+            region_index: idx,
+            recognized_name: it.recognized_name || it.confirmed_name,
+            recognition_confidence: it.confidence || 0,
+            confirmed_name: it.confirmed_name,
+            category: it.category,
+            diet_type: it.diet_type,
+            cooking_method: it.cooking_method,
+            inferred_ingredients: it.inferred_ingredients || [],
+            portion_grams: it.working_grams,
+            portion_confident: Boolean(it.portion && it.portion.portion_confident),
+            portion_note: (it.portion && it.portion.status_message) || '',
+            calories: vals.calories,
+            protein: vals.protein,
+            carbs: vals.carbs,
+            fat: vals.fat,
+            fiber: vals.fiber,
+            sugar: vals.sugar,
+            other_nutrients: other,
+            missing_nutrients: nutr.missing_nutrients || [],
+            nutrition_source: nutr.source_label || 'Unverified',
+            fdc_id: nutr.fdc_id || ''
+        };
+    });
+
+    const payload = {
+        meal_date: document.getElementById('save_meal_date').value,
+        meal_type: document.getElementById('save_meal_type').value,
+        notes: document.getElementById('save_meal_notes').value,
+        image_path: ANALYSIS_STATE.image_filename || null,
+        annotated_image_path: ANALYSIS_STATE.annotated_image_filename || null,
+        reference_type: document.getElementById('dash_reference_type')?.value || 'auto',
+        plate_detected: Boolean(ANALYSIS_STATE.vision && ANALYSIS_STATE.vision.plate_info),
+        recognized_foods: (ANALYSIS_STATE.vision && ANALYSIS_STATE.vision.top_5_predictions) || [],
+        workflow_status: ANALYSIS_STATE.workflow_stages || [],
+        items: formattedItems
+    };
+
+    fetch('/api/analysis/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success && res.redirect_url) {
+            window.location.href = res.redirect_url;
+        } else {
+            if (saveBtn) {
+                saveBtn.disabled = false;
+                saveBtn.innerText = '💾 Confirm & Save Meal to History';
+            }
+            showToast(res.error || 'Failed to save analysis.', 'error');
+        }
+    })
+    .catch(() => {
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.innerText = '💾 Confirm & Save Meal to History';
+        }
+        showToast('Network error saving analysis.', 'error');
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    renderFoodCards();
+});
+</script>
+{% endblock %}

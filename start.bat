@@ -10,3 +10,4 @@ if not exist "%PYTHON_EXE%" (
 
 "%PYTHON_EXE%" app.py
 pause
+

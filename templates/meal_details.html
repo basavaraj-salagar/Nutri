@@ -38,7 +38,7 @@
                 <img src="{% if meal.image_path.startswith('/') or meal.image_path.startswith('http') %}{{ meal.image_path }}{% else %}{{ url_for('uploaded_file', filename=meal.image_path) }}{% endif %}"
                      alt="{{ meal.food_name }}" 
                      style="width: 100%; height: 100%; object-fit: cover;"
-                     onerror="this.onerror=null; this.src='/static/img/foods/default.svg';">
+                     onerror="this.onerror=null; this.src='/static/images/meals/dal_rice.svg';">
             {% else %}
                 <div style="text-align: center; color: var(--text-muted);">
                     <i data-lucide="utensils" style="width: 54px; height: 54px; stroke-width: 1.5; color: var(--primary);"></i>
@@ -68,6 +68,20 @@
                 <span style="color: var(--text-muted);">Date Logged</span>
                 <strong>{{ meal.meal_date }}</strong>
             </div>
+            {% if meal.nutrition_source %}
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border); padding-bottom: 0.5rem;">
+                <span style="color: var(--text-muted);">Nutrition Source</span>
+                <span class="badge badge-source-usda" style="text-transform: none;">{{ meal.nutrition_source }}</span>
+            </div>
+            {% endif %}
+            {% if meal.analysis_id %}
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border); padding-bottom: 0.5rem;">
+                <span style="color: var(--text-muted);">AI Vision Report</span>
+                <a href="{{ url_for('analysis_report_view', analysis_id=meal.analysis_id) }}" class="btn btn-outline" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">
+                    🔬 View Full AI Analysis #{{ meal.analysis_id }}
+                </a>
+            </div>
+            {% endif %}
             {% if meal.created_at %}
             <div style="display: flex; justify-content: space-between;">
                 <span style="color: var(--text-muted);">Logged At</span>
@@ -167,10 +181,14 @@
 
 <script>
 function openEditModal() {
-    document.getElementById('editMealModal').style.display = 'flex';
+    const modal = document.getElementById('editMealModal');
+    modal.style.display = 'flex';
+    modal.classList.add('active');
 }
 function closeEditModal() {
-    document.getElementById('editMealModal').style.display = 'none';
+    const modal = document.getElementById('editMealModal');
+    modal.classList.remove('active');
+    modal.style.display = 'none';
 }
 
 document.addEventListener('DOMContentLoaded', function() {

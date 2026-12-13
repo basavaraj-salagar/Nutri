@@ -1,327 +1,884 @@
 {% extends "base.html" %}
 
-{% block title %}Dashboard - NutriTrack AI Nutrition System{% endblock %}
+{% block title %}Dashboard - NutriTrack AI Nutrition Platform{% endblock %}
 
 {% block content %}
-<!-- Welcome Header & Date Selector -->
-<div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
-    <div>
-        <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem;">
-            <span class="badge" style="background: var(--primary-light); color: var(--primary-dark); font-weight: 700; font-size: 0.8rem; padding: 0.3rem 0.75rem; border-radius: 20px;">
-                🚀 Live Health Hub
-            </span>
-            <span style="font-size: 0.82rem; color: var(--text-muted);">Goal: {{ profile.goal|replace('_', ' ')|title }}</span>
-        </div>
-        <h1 style="color: var(--primary-dark); font-size: 1.85rem; font-weight: 800; display: flex; align-items: center; gap: 0.6rem;">
-            <span>👋</span> Good day, {{ current_user.name if current_user else profile.name }}!
-        </h1>
-        <p style="color: var(--text-muted); font-size: 0.95rem; margin-top: 0.2rem;">
-            Here is your personalized daily nutrition breakdown and progress for <strong>{{ selected_date }}</strong>.
-        </p>
-    </div>
-
-    <!-- Date Picker Form -->
-    <form method="GET" action="{{ url_for('dashboard_view') }}" style="display: flex; gap: 0.5rem; align-items: center; background: var(--card-bg); padding: 0.5rem 0.85rem; border-radius: 8px; border: 1px solid var(--border);">
-        <label for="dash_date" style="font-size: 0.85rem; font-weight: 600; color: var(--text-dark); margin: 0;">Date:</label>
-        <input type="date" id="dash_date" name="date" value="{{ selected_date }}" class="form-control" style="width: auto; padding: 0.35rem 0.6rem; font-size: 0.85rem;" onchange="this.form.submit()">
-    </form>
-</div>
-
-<!-- 4 Key Nutrition Stat Metric Cards -->
-<div class="grid-4" style="margin-bottom: 1.75rem;">
-    <!-- Calories -->
-    <div class="card metric-box" style="border-top: 4px solid var(--primary); padding: 1.25rem 1rem;">
-        <span class="metric-label" style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Calories Consumed</span>
-        <div class="metric-value" style="color: var(--primary); font-size: 2.1rem; font-weight: 800; margin: 0.3rem 0;">
-            {{ summary.total_calories|round|int }}
-        </div>
-        <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.5rem;">
-            of {{ profile.daily_calorie_target|round|int }} kcal target
-        </div>
-        <div class="progress-bar-container" style="height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden;">
-            <div style="height: 100%; width: {{ [summary.calorie_pct, 100]|min }}%; background: {% if summary.is_surplus %}#ef4444{% else %}var(--primary){% endif %}; transition: width 0.4s ease;"></div>
-        </div>
-        <div style="display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 600; margin-top: 0.4rem;">
-            <span>{{ summary.unclamped_calorie_pct }}% achieved</span>
-            <span style="color: {% if summary.is_surplus %}#ef4444{% else %}var(--primary){% endif %};">
-                {% if summary.is_surplus %}
-                    +{{ summary.surplus_calories|round|int }} kcal surplus
-                {% else %}
-                    {{ summary.remaining_calories|round|int }} kcal left
-                {% endif %}
-            </span>
-        </div>
-    </div>
-
-    <!-- Protein -->
-    <div class="card metric-box" style="border-top: 4px solid var(--secondary); padding: 1.25rem 1rem;">
-        <span class="metric-label" style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Protein</span>
-        <div class="metric-value" style="color: var(--secondary); font-size: 2.1rem; font-weight: 800; margin: 0.3rem 0;">
-            {{ summary.total_protein|round(1) }}g
-        </div>
-        <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.5rem;">
-            of {{ profile.daily_protein_target|round(1) }}g target
-        </div>
-        <div class="progress-bar-container" style="height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden;">
-            <div style="height: 100%; width: {{ [summary.protein_pct, 100]|min }}%; background: var(--secondary); transition: width 0.4s ease;"></div>
-        </div>
-        <div style="display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 600; margin-top: 0.4rem;">
-            <span>{{ summary.protein_pct }}% target</span>
-            <span>Muscle repair & tone</span>
-        </div>
-    </div>
-
-    <!-- Carbohydrates -->
-    <div class="card metric-box" style="border-top: 4px solid #3b82f6; padding: 1.25rem 1rem;">
-        <span class="metric-label" style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Carbohydrates</span>
-        <div class="metric-value" style="color: #3b82f6; font-size: 2.1rem; font-weight: 800; margin: 0.3rem 0;">
-            {{ summary.total_carbs|round(1) }}g
-        </div>
-        <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.5rem;">
-            of {{ profile.daily_carb_target|round(1) }}g target
-        </div>
-        <div class="progress-bar-container" style="height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden;">
-            <div style="height: 100%; width: {{ [summary.carb_pct, 100]|min }}%; background: #3b82f6; transition: width 0.4s ease;"></div>
-        </div>
-        <div style="display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 600; margin-top: 0.4rem;">
-            <span>{{ summary.carb_pct }}% target</span>
-            <span>Daily energy reserve</span>
-        </div>
-    </div>
-
-    <!-- Fat -->
-    <div class="card metric-box" style="border-top: 4px solid #8b5cf6; padding: 1.25rem 1rem;">
-        <span class="metric-label" style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Healthy Fats</span>
-        <div class="metric-value" style="color: #8b5cf6; font-size: 2.1rem; font-weight: 800; margin: 0.3rem 0;">
-            {{ summary.total_fat|round(1) }}g
-        </div>
-        <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.5rem;">
-            of {{ profile.daily_fat_target|round(1) }}g target
-        </div>
-        <div class="progress-bar-container" style="height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden;">
-            <div style="height: 100%; width: {{ [summary.fat_pct, 100]|min }}%; background: #8b5cf6; transition: width 0.4s ease;"></div>
-        </div>
-        <div style="display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 600; margin-top: 0.4rem;">
-            <span>{{ summary.fat_pct }}% target</span>
-            <span>Hormonal balance</span>
-        </div>
-    </div>
-</div>
-
-<!-- Quick Action Buttons (Section 5 Requirement) -->
-<div class="card" style="margin-bottom: 2rem; padding: 1.25rem;">
-    <span style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; display: block; margin-bottom: 0.75rem;">
-        ⚡ Quick Actions
-    </span>
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem;">
-        <a href="{{ url_for('upload_view') }}" class="btn btn-primary" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1rem; font-weight: 700; text-decoration: none;">
-            <span>📸</span> 1. Analyze Meal Photo
-        </a>
-        <a href="{{ url_for('meal_ideas_view') }}" class="btn btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1rem; font-weight: 700; text-decoration: none;">
-            <span>🥘</span> 2. Find Meals from Ingredients
-        </a>
-        <a href="{{ url_for('history_view') }}" class="btn btn-outline" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1rem; font-weight: 700; text-decoration: none;">
-            <span>📜</span> 3. View Meal History
-        </a>
-        <a href="{{ url_for('profile_view') }}" class="btn btn-outline" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1rem; font-weight: 700; text-decoration: none;">
-            <span>👤</span> 4. Update Profile & Goals
-        </a>
-    </div>
-</div>
-
-<!-- 2-Column Main Section: Today's Logged Meals & Weekly Analytics Chart -->
-<div class="grid-2" style="gap: 1.5rem; margin-bottom: 2rem;">
-    <!-- Left: Today's Consumed Meals Timeline -->
-    <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+<!-- 1. Welcome Section -->
+<div class="card" style="margin-bottom: 1.5rem; background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 72%); border: 1px solid #bbf7d0; padding: 1.35rem 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
         <div>
-            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border);">
-                <h2 class="card-title" style="font-size: 1.15rem; color: var(--primary-dark); display: flex; align-items: center; gap: 0.4rem;">
-                    <span>🍽️</span> Meals Logged Today ({{ today_logs|length }})
-                </h2>
-                <a href="{{ url_for('upload_view') }}" class="btn btn-primary" style="padding: 0.35rem 0.75rem; font-size: 0.82rem;">
-                    ➕ Log Meal
-                </a>
+            <div style="display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.4rem; flex-wrap: wrap;">
+                <span class="badge" style="background: var(--accent); color: var(--primary); font-weight: 700; font-size: 0.76rem; padding: 0.28rem 0.75rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+                    <i data-lucide="sparkles" style="width: 13px; height: 13px;"></i> Daily Nutrition Workspace
+                </span>
+                <span style="font-size: 0.82rem; color: var(--text-muted); font-weight: 600;">
+                    Goal: {{ profile.goal|replace('_', ' ')|title }} &bull; Diet: {{ profile.diet_preference|title }}
+                </span>
             </div>
-
-            {% if today_logs %}
-                <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-                    {% for log in today_logs %}
-                    <div style="background: var(--bg-light); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;">
-                        <div style="flex: 1; min-width: 0;">
-                            <div style="display: flex; align-items: center; gap: 0.5rem;">
-                                <span class="badge" style="background: var(--primary-light); color: var(--primary-dark); font-size: 0.75rem; padding: 0.2rem 0.5rem;">{{ log.meal_type }}</span>
-                                <strong style="color: var(--text-dark); font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ log.food_name }}</strong>
-                            </div>
-                            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 3px;">
-                                <span style="font-weight: 700; color: var(--primary);">{{ log.calories|round|int }} kcal</span> &bull; 
-                                P: {{ log.protein }}g &bull; C: {{ log.carbs }}g &bull; F: {{ log.fat }}g
-                                <span style="color: #94a3b8;">({{ log.quantity }} {{ log.unit }})</span>
-                            </div>
-                        </div>
-
-                        <div style="display: flex; gap: 0.4rem; align-items: center; flex-shrink: 0;">
-                            <a href="{{ url_for('meal_details_view', log_id=log.id) }}" class="btn btn-outline" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" title="View Details">
-                                🔍
-                            </a>
-                            <form method="POST" action="{{ url_for('api_delete_meal', log_id=log.id) }}" style="margin: 0;" onsubmit="return confirm('Remove this meal item from your diary?');">
-                                <button type="submit" class="btn btn-outline" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; color: var(--danger); border-color: #fca5a5;" title="Delete">
-                                    🗑️
-                                </button>
-                            </form>
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-            {% else %}
-                <div style="text-align: center; padding: 2.5rem 1rem; color: var(--text-muted);">
-                    <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">🥗</div>
-                    <p style="font-weight: 600; font-size: 0.95rem; margin-bottom: 0.5rem;">No meals logged for this date yet.</p>
-                    <p style="font-size: 0.85rem; margin-bottom: 1rem;">Upload a photo or search our 77+ food database to start tracking.</p>
-                    <a href="{{ url_for('upload_view') }}" class="btn btn-primary" style="font-size: 0.88rem; padding: 0.5rem 1.25rem;">
-                        📸 Upload Food Photo
-                    </a>
-                </div>
-            {% endif %}
-        </div>
-    </div>
-
-    <!-- Right: 7-Day Nutrition Chart (Chart.js) -->
-    <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
-        <div>
-            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border);">
-                <h2 class="card-title" style="font-size: 1.15rem; color: var(--primary-dark); display: flex; align-items: center; gap: 0.4rem;">
-                    <span>📈</span> Weekly Calorie Intake (Last 7 Days)
-                </h2>
-                <a href="{{ url_for('analytics_view') }}" style="font-size: 0.82rem; color: var(--primary); font-weight: 700; text-decoration: none;">
-                    Detailed Analytics &rarr;
-                </a>
-            </div>
-
-            <div style="position: relative; height: 260px; width: 100%;">
-                <canvas id="dashboardWeeklyChart"></canvas>
-            </div>
+            <h1 style="color: var(--primary); font-size: 1.75rem; font-weight: 800; margin: 0; letter-spacing: -0.02em;">
+                Good day, {{ current_user.name if current_user else profile.name }}
+            </h1>
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin: 0.25rem 0 0 0;">
+                Daily nutrition summary for <strong>{{ selected_date }}</strong> based on your saved SQLite meal and hydration records.
+            </p>
         </div>
 
-        <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 0.75rem; margin-top: 1rem;">
-            <span>Target: <strong>{{ profile.daily_calorie_target|round|int }} kcal/day</strong></span>
-            <span>7-Day Avg: <strong>{{ analytics.avg_calories }} kcal</strong></span>
+        <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+            <form method="GET" action="{{ url_for('dashboard_view') }}" style="display: flex; gap: 0.5rem; align-items: center; background: var(--card-bg); padding: 0.42rem 0.78rem; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow);">
+                <i data-lucide="calendar" style="width: 15px; height: 15px; color: var(--primary);"></i>
+                <label for="dash_date" style="font-size: 0.8rem; font-weight: 700; color: var(--text-dark); margin: 0;">Date:</label>
+                <input type="date" id="dash_date" name="date" value="{{ selected_date }}" class="form-control" style="width: auto; padding: 0.28rem 0.5rem; font-size: 0.82rem; border: none; background: transparent;" onchange="this.form.submit()">
+            </form>
+            <a href="#quick_meal_entry_form" class="btn btn-primary" style="border-radius: 12px; padding: 0.62rem 1.05rem; font-size: 0.86rem; display: inline-flex; align-items: center; gap: 0.45rem;">
+                <i data-lucide="plus-circle" style="width: 16px; height: 16px;"></i>
+                <span>Quick Meal Entry</span>
+            </a>
         </div>
     </div>
 </div>
 
-<!-- Smart Recommendations Section -->
+<!-- 2 & 3. Daily Nutrition Summary: Calories, Protein, Carbohydrates, Fats -->
+<div class="grid-4" style="margin-bottom: 1.5rem;">
+    <div class="stat-card-modern">
+        <div class="stat-card-top">
+            <div>
+                <span style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.5px;">Calories</span>
+                <div style="font-size: 1.95rem; font-weight: 800; color: var(--primary); line-height: 1.15; margin-top: 0.25rem;" id="dash_cal_total">
+                    {{ summary.total_calories|round|int }} <span style="font-size: 0.88rem; font-weight: 600; color: var(--text-muted);">kcal</span>
+                </div>
+            </div>
+            <div class="stat-icon-box" style="background: var(--accent); color: var(--primary);">
+                <i data-lucide="flame" style="width: 20px; height: 20px;"></i>
+            </div>
+        </div>
+        <div>
+            <div style="height: 8px; background: #e6f2ea; border-radius: 999px; overflow: hidden; margin-bottom: 0.45rem;">
+                <div style="height: 100%; width: {{ [summary.calorie_pct, 100]|min }}%; background: {% if summary.is_surplus %}#ef4444{% else %}linear-gradient(90deg, #14532d, #16a34a){% endif %}; transition: width 0.5s ease;"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 0.77rem; font-weight: 600; color: var(--text-muted);">
+                <span>Target: {{ profile.daily_calorie_target|round|int }} kcal</span>
+                <span style="color: {% if summary.is_surplus %}#dc2626{% else %}var(--secondary){% endif %};">
+                    {% if summary.is_surplus %}+{{ summary.surplus_calories|round|int }} over{% else %}{{ summary.remaining_calories|round|int }} left{% endif %}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="stat-card-modern">
+        <div class="stat-card-top">
+            <div>
+                <span style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.5px;">Protein</span>
+                <div style="font-size: 1.95rem; font-weight: 800; color: var(--secondary); line-height: 1.15; margin-top: 0.25rem;">
+                    {{ summary.total_protein|round(1) }} <span style="font-size: 0.88rem; font-weight: 600; color: var(--text-muted);">g</span>
+                </div>
+            </div>
+            <div class="stat-icon-box" style="background: #dcfce7; color: #15803d;">
+                <i data-lucide="dumbbell" style="width: 20px; height: 20px;"></i>
+            </div>
+        </div>
+        <div>
+            <div style="height: 8px; background: #e6f2ea; border-radius: 999px; overflow: hidden; margin-bottom: 0.45rem;">
+                <div style="height: 100%; width: {{ [summary.protein_pct, 100]|min }}%; background: #16a34a; transition: width 0.5s ease;"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 0.77rem; font-weight: 600; color: var(--text-muted);">
+                <span>Target: {{ profile.daily_protein_target|round(1) }}g</span>
+                <span style="color: #16a34a;">{{ summary.protein_pct }}%</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="stat-card-modern">
+        <div class="stat-card-top">
+            <div>
+                <span style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.5px;">Carbohydrates</span>
+                <div style="font-size: 1.95rem; font-weight: 800; color: #2563eb; line-height: 1.15; margin-top: 0.25rem;">
+                    {{ summary.total_carbs|round(1) }} <span style="font-size: 0.88rem; font-weight: 600; color: var(--text-muted);">g</span>
+                </div>
+            </div>
+            <div class="stat-icon-box" style="background: #dbeafe; color: #1d4ed8;">
+                <i data-lucide="wheat" style="width: 20px; height: 20px;"></i>
+            </div>
+        </div>
+        <div>
+            <div style="height: 8px; background: #e6f2ea; border-radius: 999px; overflow: hidden; margin-bottom: 0.45rem;">
+                <div style="height: 100%; width: {{ [summary.carb_pct, 100]|min }}%; background: #3b82f6; transition: width 0.5s ease;"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 0.77rem; font-weight: 600; color: var(--text-muted);">
+                <span>Target: {{ profile.daily_carb_target|round(1) }}g</span>
+                <span style="color: #2563eb;">{{ summary.carb_pct }}%</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="stat-card-modern">
+        <div class="stat-card-top">
+            <div>
+                <span style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.5px;">Fats</span>
+                <div style="font-size: 1.95rem; font-weight: 800; color: #d97706; line-height: 1.15; margin-top: 0.25rem;">
+                    {{ summary.total_fat|round(1) }} <span style="font-size: 0.88rem; font-weight: 600; color: var(--text-muted);">g</span>
+                </div>
+            </div>
+            <div class="stat-icon-box" style="background: #fef3c7; color: #b45309;">
+                <i data-lucide="droplets" style="width: 20px; height: 20px;"></i>
+            </div>
+        </div>
+        <div>
+            <div style="height: 8px; background: #e6f2ea; border-radius: 999px; overflow: hidden; margin-bottom: 0.45rem;">
+                <div style="height: 100%; width: {{ [summary.fat_pct, 100]|min }}%; background: #f59e0b; transition: width 0.5s ease;"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 0.77rem; font-weight: 600; color: var(--text-muted);">
+                <span>Target: {{ profile.daily_fat_target|round(1) }}g</span>
+                <span style="color: #d97706;">{{ summary.fat_pct }}%</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 6 & 7. Quick Meal Entry + Water Tracking (Both 100% SQLite-Backed) -->
+<div class="grid-2" style="gap: 1.5rem; margin-bottom: 1.5rem;">
+    <!-- Quick Meal Entry -->
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-header">
+            <h2 class="card-title" style="font-size: 1.12rem; display: flex; align-items: center; gap: 0.45rem;">
+                <i data-lucide="plus-circle" style="width: 18px; height: 18px; color: var(--secondary);"></i>
+                <span>Quick Meal Entry</span>
+            </h2>
+            <a href="{{ url_for('database_view') }}" style="font-size: 0.8rem; font-weight: 700; color: var(--primary); text-decoration: none;">Browse 77+ Foods &rarr;</a>
+        </div>
+
+        <form id="quick_meal_entry_form" onsubmit="submitQuickMealEntry(event)">
+            <div class="grid-2" style="gap: 0.75rem; margin-bottom: 0.75rem;">
+                <div class="quick-ac-wrap">
+                    <label for="quick_food_name" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Food Item</label>
+                    <input type="text" id="quick_food_name" class="form-control" placeholder="Search catalog (e.g. Idli, Eggs, Dal)..." autocomplete="off" required oninput="handleQuickFoodSearch(this.value)" style="padding: 0.48rem 0.7rem; font-size: 0.85rem;">
+                    <div id="quick_food_ac" class="quick-ac-list"></div>
+                </div>
+                <div>
+                    <label for="quick_meal_type" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Meal Category</label>
+                    <select id="quick_meal_type" class="form-control" style="padding: 0.48rem 0.7rem; font-size: 0.85rem;">
+                        <option value="Breakfast">Breakfast</option>
+                        <option value="Lunch" selected>Lunch</option>
+                        <option value="Dinner">Dinner</option>
+                        <option value="Snack">Snack</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid-4" style="gap: 0.6rem; margin-bottom: 0.9rem;">
+                <div>
+                    <label for="quick_cal" style="font-size: 0.75rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Calories</label>
+                    <input type="number" step="0.1" min="0" id="quick_cal" class="form-control" placeholder="kcal" required style="padding: 0.42rem 0.55rem; font-size: 0.84rem;">
+                </div>
+                <div>
+                    <label for="quick_pro" style="font-size: 0.75rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Protein (g)</label>
+                    <input type="number" step="0.1" min="0" id="quick_pro" class="form-control" value="0" required style="padding: 0.42rem 0.55rem; font-size: 0.84rem;">
+                </div>
+                <div>
+                    <label for="quick_carb" style="font-size: 0.75rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Carbs (g)</label>
+                    <input type="number" step="0.1" min="0" id="quick_carb" class="form-control" value="0" required style="padding: 0.42rem 0.55rem; font-size: 0.84rem;">
+                </div>
+                <div>
+                    <label for="quick_fat" style="font-size: 0.75rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Fat (g)</label>
+                    <input type="number" step="0.1" min="0" id="quick_fat" class="form-control" value="0" required style="padding: 0.42rem 0.55rem; font-size: 0.84rem;">
+                </div>
+            </div>
+
+            <button type="submit" id="quick_entry_btn" class="btn btn-primary" style="width: 100%; padding: 0.58rem; font-size: 0.88rem; font-weight: 700;">
+                Log Meal to Diary
+            </button>
+        </form>
+    </div>
+
+    <!-- Water Tracking (Real SQLite water_logs) -->
+    <div class="card" style="margin-bottom: 0; display: flex; flex-direction: column; justify-content: space-between;">
+        <div>
+            <div class="card-header">
+                <h2 class="card-title" style="font-size: 1.12rem; display: flex; align-items: center; gap: 0.45rem;">
+                    <i data-lucide="glass-water" style="width: 18px; height: 18px; color: #0284c7;"></i>
+                    <span>Water Tracking</span>
+                </h2>
+                <span class="badge" id="water_pct_badge" style="background: #e0f2fe; color: #0369a1; font-weight: 700;">
+                    {{ water.pct }}% of goal
+                </span>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.35rem;">
+                <div>
+                    <span id="water_glasses_val" style="font-size: 2rem; font-weight: 800; color: #0284c7;">{{ water.glasses }}</span>
+                    <span style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted);">/ {{ water.target_glasses }} glasses</span>
+                </div>
+                <span id="water_ml_val" style="font-size: 0.92rem; font-weight: 700; color: var(--text-dark);">{{ water.amount_ml }} ml logged</span>
+            </div>
+
+            <div class="water-glasses-row" id="water_glasses_row">
+                {% for idx in range(1, water.target_glasses + 1) %}
+                <button type="button" class="water-glass-pill {% if idx <= water.glasses %}filled{% endif %}" onclick="setWaterGlasses({{ idx }})" title="Set {{ idx }} glass(es)" aria-label="Set water to {{ idx }} glasses">
+                    <i data-lucide="droplet" style="width: 15px; height: 15px;"></i>
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div style="display: flex; gap: 0.6rem; margin-top: 0.35rem;">
+            <button type="button" class="btn btn-outline" style="flex: 1; padding: 0.5rem; font-size: 0.84rem;" onclick="adjustWater(-1)">- 1 Glass</button>
+            <button type="button" class="btn btn-primary" style="flex: 2; padding: 0.5rem; font-size: 0.86rem; background: #0284c7;" onclick="adjustWater(1)">+ 250 ml (1 Glass)</button>
+        </div>
+    </div>
+</div>
+
+<!-- 4 & 9. Daily Nutrition Progress Chart & Weekly Nutrition Overview -->
+<div class="grid-2" style="gap: 1.5rem; margin-bottom: 1.5rem;">
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-header">
+            <h2 class="card-title" style="font-size: 1.1rem; display: flex; align-items: center; gap: 0.45rem;">
+                <i data-lucide="pie-chart" style="width: 18px; height: 18px; color: var(--secondary);"></i>
+                <span>Daily Nutrition Progress ({{ selected_date }})</span>
+            </h2>
+            <a href="{{ url_for('summary_view', date=selected_date) }}" style="font-size: 0.8rem; color: var(--primary); font-weight: 700; text-decoration: none;">Summary &rarr;</a>
+        </div>
+        <div style="position: relative; height: 245px;">
+            <canvas id="dashboardDailyProgressChart"></canvas>
+        </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-header">
+            <h2 class="card-title" style="font-size: 1.1rem; display: flex; align-items: center; gap: 0.45rem;">
+                <i data-lucide="trending-up" style="width: 18px; height: 18px; color: var(--secondary);"></i>
+                <span>Weekly Nutrition Overview (7 Days)</span>
+            </h2>
+            <a href="{{ url_for('analytics_view') }}" style="font-size: 0.8rem; color: var(--primary); font-weight: 700; text-decoration: none;">Full Reports &rarr;</a>
+        </div>
+        <div style="position: relative; height: 245px;">
+            <canvas id="dashboardWeeklyChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- 5. Recent Meal History (Real SQLite Records) -->
 <div class="card">
-    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem;">
+    <div class="card-header" style="flex-wrap: wrap; gap: 0.75rem;">
         <div>
-            <h2 class="card-title" style="font-size: 1.15rem; color: var(--primary-dark); display: flex; align-items: center; gap: 0.4rem;">
-                <span>💡</span> Intelligent Meal Suggestions for You
+            <h2 class="card-title" style="font-size: 1.15rem; display: flex; align-items: center; gap: 0.45rem;">
+                <i data-lucide="history" style="width: 18px; height: 18px; color: var(--secondary);"></i>
+                <span>Recent Meal History</span>
             </h2>
             <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0.15rem 0 0 0;">
-                Calibrated to help you hit your remaining protein & calorie goals today.
+                Latest meals saved in SQLite. Filter by category or open full history.
             </p>
         </div>
-        <a href="{{ url_for('meal_ideas_view') }}" class="btn btn-outline" style="font-size: 0.82rem; padding: 0.35rem 0.75rem;">
-            Explore All Recipes &rarr;
-        </a>
+        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center;" id="recent_meal_filters">
+            <button type="button" class="category-pill active" onclick="filterRecentMeals('all', this)">All</button>
+            <button type="button" class="category-pill" onclick="filterRecentMeals('Breakfast', this)">Breakfast</button>
+            <button type="button" class="category-pill" onclick="filterRecentMeals('Lunch', this)">Lunch</button>
+            <button type="button" class="category-pill" onclick="filterRecentMeals('Dinner', this)">Dinner</button>
+            <button type="button" class="category-pill" onclick="filterRecentMeals('Snack', this)">Snacks</button>
+            <a href="{{ url_for('history_view') }}" class="btn btn-outline" style="padding: 0.3rem 0.7rem; font-size: 0.78rem; margin-left: 0.25rem;">All History &rarr;</a>
+        </div>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem;">
-        {% for item in suggestions[:4] %}
-        <div style="background: var(--bg-light); border: 1px solid var(--border); border-radius: 10px; padding: 0.85rem; display: flex; flex-direction: column; justify-content: space-between;">
-            <div style="display: flex; gap: 0.75rem; align-items: center; margin-bottom: 0.5rem;">
-                {% if item.food.image_url %}
-                    <img src="{{ item.food.image_url }}" alt="{{ item.food.name }}" style="width: 44px; height: 44px; border-radius: 8px; object-fit: contain; background: #fff; padding: 3px; border: 1px solid var(--border);" onerror="this.src='/static/images/meals/apple.svg';">
+    {% if recent_history %}
+    <div id="recent_meals_grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 1rem;">
+        {% for m in recent_history[:8] %}
+        <div class="recent-meal-card" data-meal-cat="{{ 'Snack' if m.meal_type in ('Snack', 'Snacks') else m.meal_type }}">
+            <div class="recent-meal-img-wrap">
+                {% if m.image_path %}
+                <img src="{% if m.image_path.startswith('/') or m.image_path.startswith('http') %}{{ m.image_path }}{% else %}{{ url_for('uploaded_file', filename=m.image_path) }}{% endif %}"
+                     alt="{{ m.food_name }}"
+                     onerror="this.onerror=null; this.src='/static/images/meals/dal_rice.svg';">
                 {% else %}
-                    <div style="width: 44px; height: 44px; border-radius: 8px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">🥗</div>
+                <img src="/static/images/meals/dal_rice.svg" alt="{{ m.food_name }}" style="object-fit: contain; padding: 1rem;">
                 {% endif %}
-                <div style="min-width: 0; flex: 1;">
-                    <strong style="color: var(--text-dark); font-size: 0.88rem; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ item.food.name }}</strong>
-                    <span style="font-size: 0.78rem; font-weight: 700; color: var(--primary);">{{ item.food.calories|round|int }} kcal</span>
+                <span class="badge" style="position: absolute; top: 10px; left: 10px; background: rgba(255,255,255,0.92); color: var(--primary); font-weight: 700;">
+                    {{ m.meal_type }}
+                </span>
+            </div>
+            <div style="padding: 0.85rem; display: flex; flex-direction: column; justify-content: space-between; flex: 1; gap: 0.6rem;">
+                <div>
+                    <strong style="color: var(--text-dark); font-size: 0.94rem; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        {{ m.food_name }}
+                    </strong>
+                    <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 0.2rem;">
+                        {{ m.meal_date }} &bull; {{ m.protein|round(1) }}g P &bull; {{ m.carbs|round(1) }}g C &bull; {{ m.fat|round(1) }}g F
+                    </div>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 1.02rem; font-weight: 800; color: var(--primary);">
+                        {{ m.calories|round|int }} <span style="font-size: 0.74rem; font-weight: 600;">kcal</span>
+                    </span>
+                    <a href="{{ url_for('meal_details_view', log_id=m.id) }}" class="btn btn-outline" style="padding: 0.3rem 0.68rem; font-size: 0.78rem; border-radius: 8px;">
+                        View Details
+                    </a>
                 </div>
             </div>
-
-            <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.75rem; line-height: 1.4;">
-                {{ item.reason }}
-            </p>
-
-            <form method="POST" action="{{ url_for('quick_log_view') }}" style="margin: 0;">
-                <input type="hidden" name="food_id" value="{{ item.food.id }}">
-                <input type="hidden" name="meal_type" value="Snack">
-                <input type="hidden" name="quantity" value="1">
-                <button type="submit" class="btn btn-secondary" style="width: 100%; padding: 0.35rem; font-size: 0.78rem; font-weight: 700;">
-                    ➕ Log This to Diary
-                </button>
-            </form>
         </div>
         {% endfor %}
     </div>
+    <div id="recent_meals_empty" style="display: none; text-align: center; padding: 2rem; color: var(--text-muted);">
+        No recent meals under this category.
+    </div>
+    {% else %}
+    <div style="text-align: center; padding: 2.25rem 1rem; color: var(--text-muted);">
+        <strong style="color: var(--text-dark); display: block; margin-bottom: 0.3rem;">No meals logged yet</strong>
+        <p style="font-size: 0.88rem; margin-bottom: 1rem;">Use Quick Meal Entry above to log your first meal.</p>
+        <a href="{{ url_for('meals_view') }}" class="btn btn-primary">Explore My Meals</a>
+    </div>
+    {% endif %}
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
+let dashInlineState = null;
+let dashInlineChart = null;
+let quickSearchTimer = null;
+
+// Food Image Upload & Drag/Drop
+const dashDropzone = document.getElementById('dash_dropzone');
+const dashFileInput = document.getElementById('dash_meal_image');
+if (dashDropzone && dashFileInput) {
+    ['dragenter', 'dragover'].forEach(ev => {
+        dashDropzone.addEventListener(ev, e => {
+            e.preventDefault();
+            dashDropzone.style.borderColor = '#16a34a';
+            dashDropzone.style.background = '#dcfce7';
+        });
+    });
+    ['dragleave', 'drop'].forEach(ev => {
+        dashDropzone.addEventListener(ev, e => {
+            e.preventDefault();
+            dashDropzone.style.borderColor = '#9ed3b0';
+            dashDropzone.style.background = 'var(--secondary-light)';
+        });
+    });
+    dashDropzone.addEventListener('drop', e => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+            const dt = new DataTransfer();
+            dt.items.add(e.dataTransfer.files[0]);
+            dashFileInput.files = dt.files;
+            previewDashFile(e.dataTransfer.files[0]);
+        }
+    });
+}
+
+window.addEventListener('paste', function(e) {
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') return;
+    const items = (e.clipboardData || window.clipboardData)?.items;
+    if (!items || !dashFileInput) return;
+    for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.indexOf('image') !== -1) {
+            const blob = items[i].getAsFile();
+            if (!blob) continue;
+            const file = new File([blob], 'pasted_food_photo.png', { type: blob.type || 'image/png' });
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            dashFileInput.files = dt.files;
+            previewDashFile(file);
+            break;
+        }
+    }
+});
+
+function handleDashFileSelect(input) {
+    if (input.files && input.files[0]) previewDashFile(input.files[0]);
+}
+
+function previewDashFile(file) {
+    const allowed = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'jfif', 'bmp'];
+    const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
+    const isRejectedGif = ext === 'gif' || file.type === 'image/gif' || ext === 'svg' || file.type === 'image/svg+xml';
+    const isAllowedMime = file.type && file.type.startsWith('image/') && !isRejectedGif;
+    if (isRejectedGif || (!allowed.includes(ext) && !isAllowedMime)) {
+        if (dashFileInput) dashFileInput.value = '';
+        showToast('Unsupported format. Please select JPG, JPEG, PNG, WEBP, AVIF, JFIF, or BMP.', 'error');
+        return;
+    }
+    if (file.size > 16 * 1024 * 1024) {
+        showToast('Image exceeds 16 MB limit.', 'error');
+        return;
+    }
+    dashResetAnalysisResults();
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        document.getElementById('dash_preview_img').src = e.target.result;
+        document.getElementById('dash_preview_meta').innerText = `${file.name} (${(file.size / (1024*1024)).toFixed(2)} MB)`;
+        document.getElementById('dash_dropzone_prompt').style.display = 'none';
+        document.getElementById('dash_preview_box').style.display = 'block';
+    };
+    reader.readAsDataURL(file);
+}
+
+function clearDashImage() {
+    if (dashFileInput) dashFileInput.value = '';
+    document.getElementById('dash_preview_img').src = '';
+    document.getElementById('dash_preview_box').style.display = 'none';
+    document.getElementById('dash_dropzone_prompt').style.display = 'block';
+    dashResetAnalysisResults();
+}
+
+function dashResetAnalysisResults() {
+    dashInlineState = null;
+    if (dashInlineChart) { dashInlineChart.destroy(); dashInlineChart = null; }
+    document.getElementById('dash_analysis_error').style.display = 'none';
+    document.getElementById('dash_analysis_error').innerHTML = '';
+    document.getElementById('dash_analysis_result_card').style.display = 'none';
+    document.getElementById('dash_res_nutrient_cards').innerHTML = '';
+    document.getElementById('dash_res_items_list').innerHTML = '';
+    document.getElementById('dash_res_top5').innerHTML = '';
+    document.getElementById('dash_edit_panel').style.display = 'none';
+}
+
+function runDashboardFoodAnalysis() {
+    if (!dashFileInput || !dashFileInput.files || !dashFileInput.files.length) {
+        showToast('Please select or drop a food image first.', 'warning');
+        return;
+    }
+
+    dashResetAnalysisResults();
+    const skel = document.getElementById('dash_analysis_skeleton');
+    const btn = document.getElementById('dash_analyze_btn');
+    skel.style.display = 'block';
+    btn.disabled = true;
+
+    const fd = new FormData();
+    fd.append('meal_image', dashFileInput.files[0]);
+    fd.append('meal_type', document.getElementById('dash_meal_type').value);
+    fd.append('reference_type', document.getElementById('dash_plate_ref').value);
+    fd.append('food_hint', document.getElementById('dash_food_hint').value);
+
+    fetch('/api/analyze-food-photo', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        body: fd
+    })
+    .then(async r => {
+        const resp = await r.json().catch(() => ({}));
+        return resp;
+    })
+    .then(resp => {
+        skel.style.display = 'none';
+        btn.disabled = false;
+
+        const analysis = resp.analysis || {};
+        if (!resp.success || !analysis.items || !analysis.items.length) {
+            const errBox = document.getElementById('dash_analysis_error');
+            const errMsg = (analysis.error && analysis.error.message) || (resp.error && resp.error.message) || 'Could not recognize food in this photograph.';
+            errBox.innerHTML = `
+                <strong>Recognition Note (${(analysis.error && analysis.error.code) || (resp.error && resp.error.code) || 'UNRECOGNIZED'})</strong>
+                <p style="margin: 0.35rem 0 0.65rem 0; font-size: 0.88rem;">${errMsg}</p>
+                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                    <a href="${resp.redirect_url || '/upload'}" class="btn btn-outline" style="background: #fff; font-size: 0.82rem;">Open Full AI Workbench</a>
+                    <button type="button" class="btn btn-outline" style="background: #fff; font-size: 0.82rem;" onclick="document.getElementById('quick_food_name')?.focus();">Use Quick Meal Entry</button>
+                </div>
+            `;
+            errBox.style.display = 'block';
+            showToast(errMsg, 'error');
+            return;
+        }
+
+        dashInlineState = { draft_id: resp.draft_id, redirect_url: resp.redirect_url, analysis: analysis };
+        renderDashAnalysisResult();
+    })
+    .catch(() => {
+        skel.style.display = 'none';
+        btn.disabled = false;
+        showToast('Network error analyzing food image.', 'error');
+    });
+}
+
+function toggleDashResultImg(mode) {
+    document.getElementById('dash_res_img_seg').style.display = mode === 'seg' ? 'inline-block' : 'none';
+    document.getElementById('dash_res_img_orig').style.display = mode === 'seg' ? 'none' : 'inline-block';
+}
+
+function toggleDashEditPanel() {
+    const p = document.getElementById('dash_edit_panel');
+    if (p) p.style.display = p.style.display === 'none' ? 'block' : 'none';
+}
+
+function fmtDashVal(v, unit = '') {
+    return (v === null || v === undefined) ? '<span class="n-na">N/A</span>' : `<span class="n-val">${v}${unit}</span>`;
+}
+
+function renderDashAnalysisResult() {
+    const card = document.getElementById('dash_analysis_result_card');
+    const a = dashInlineState.analysis;
+    const primary = a.items[0];
+    const totals = a.totals || {};
+
+    const origUrl = a.image_filename ? `/uploads/${a.image_filename}` : '';
+    const segUrl = a.annotated_image_filename ? `/uploads/${a.annotated_image_filename}` : origUrl;
+    document.getElementById('dash_res_img_seg').src = segUrl;
+    document.getElementById('dash_res_img_orig').src = origUrl;
+    document.getElementById('dash_img_toggle_btns').style.display = a.annotated_image_filename ? 'flex' : 'none';
+
+    document.getElementById('dash_res_title').innerText = a.items.map(i => i.confirmed_name).join(' + ');
+    document.getElementById('dash_res_conf_badge').innerText = `${primary.confidence_pct || 0}% AI Confidence`;
+    document.getElementById('dash_res_source_badge').innerText = `Source: ${(primary.nutrition && primary.nutrition.source_label) || 'Unverified'}`;
+    document.getElementById('dash_full_workbench_link').href = dashInlineState.redirect_url || '/upload';
+
+    document.getElementById('dash_edit_food_name').value = primary.confirmed_name;
+    document.getElementById('dash_edit_grams').value = primary.working_grams || 150;
+
+    const warnEl = document.getElementById('dash_res_uncertainty_banner');
+    const needsConfirm = (a.vision && a.vision.low_confidence) || (primary.portion && primary.portion.requires_manual_weight);
+    if (needsConfirm) {
+        warnEl.innerText = 'Needs confirmation: ' + ((a.vision && a.vision.warnings && a.vision.warnings[0]) || (primary.portion && primary.portion.status_message) || 'Verify food name and weight.');
+        warnEl.style.display = 'block';
+    } else {
+        warnEl.style.display = 'none';
+    }
+
+    const top5 = (a.vision && a.vision.top_5_predictions) || [];
+    document.getElementById('dash_res_top5').innerHTML = top5.length
+        ? `<div style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.3rem;">Top Predictions:</div>` +
+          top5.map(p => `<span class="badge badge-all" style="margin: 0 0.3rem 0.3rem 0; text-transform: none;">${p.name} (${p.confidence_pct}%)</span>`).join('')
+        : '';
+
+    document.getElementById('dash_res_nutrient_cards').innerHTML = `
+        <div class="ai-nutrient-cell"><span class="n-label">Calories</span>${fmtDashVal(totals.calories !== null ? Math.round(totals.calories) : null, ' kcal')}</div>
+        <div class="ai-nutrient-cell"><span class="n-label">Protein</span>${fmtDashVal(totals.protein, 'g')}</div>
+        <div class="ai-nutrient-cell"><span class="n-label">Carbs</span>${fmtDashVal(totals.carbs, 'g')}</div>
+        <div class="ai-nutrient-cell"><span class="n-label">Fat</span>${fmtDashVal(totals.fat, 'g')}</div>
+        <div class="ai-nutrient-cell"><span class="n-label">Fibre</span>${fmtDashVal(totals.fiber, 'g')}</div>
+        <div class="ai-nutrient-cell"><span class="n-label">Sugar</span>${fmtDashVal(totals.sugar, 'g')}</div>
+        <div class="ai-nutrient-cell"><span class="n-label">Weight</span>${fmtDashVal(totals.total_grams, 'g')}</div>
+    `;
+
+    document.getElementById('dash_res_items_list').innerHTML = `
+        <strong style="display: block; margin-bottom: 0.45rem; color: var(--primary-dark);">Detected Items (${a.items.length}):</strong>
+        ${a.items.map((it, idx) => `
+            <div style="padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 0.4rem; background: var(--bg-light);">
+                <strong>#${idx + 1} ${it.confirmed_name}</strong> (${it.working_grams || '?'}g)
+                <div style="font-size: 0.76rem; color: var(--text-muted);">
+                    ${it.category} &bull; ${it.diet_type} &bull; ${(it.nutrition && it.nutrition.nutrients && it.nutrition.nutrients.calories !== null) ? it.nutrition.nutrients.calories + ' kcal' : 'Calories N/A'}
+                </div>
+            </div>
+        `).join('')}
+    `;
+
+    const cCtx = document.getElementById('dashInlineMacroChart')?.getContext('2d');
+    if (cCtx && typeof Chart !== 'undefined') {
+        if (dashInlineChart) dashInlineChart.destroy();
+        dashInlineChart = new Chart(cCtx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Protein (kcal)', 'Carbs (kcal)', 'Fat (kcal)'],
+                datasets: [{ data: [(totals.protein || 0) * 4, (totals.carbs || 0) * 4, (totals.fat || 0) * 9], backgroundColor: ['#16a34a', '#3b82f6', '#f59e0b'], borderWidth: 2, borderColor: '#ffffff' }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } } }
+        });
+    }
+
+    card.style.display = 'block';
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function applyDashCorrection() {
+    if (!dashInlineState || !dashInlineState.analysis.items.length) return;
+    const newName = document.getElementById('dash_edit_food_name').value.trim();
+    const newGrams = parseFloat(document.getElementById('dash_edit_grams').value) || 150;
+    if (!newName) return;
+
+    fetch('/api/analysis/recalculate-item', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ food_name: newName, grams: newGrams, reference_type: document.getElementById('dash_plate_ref').value })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (!res.success) return;
+        dashInlineState.analysis.items[0] = res.item;
+        return fetch('/api/analysis/recalculate-totals', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: dashInlineState.analysis.items })
+        }).then(r => r.json()).then(tRes => {
+            if (tRes.success) dashInlineState.analysis.totals = tRes.totals;
+            renderDashAnalysisResult();
+            showToast(`Updated to ${res.item.confirmed_name} (${res.item.working_grams}g)`, 'success');
+        });
+    });
+}
+
+function saveDashAnalysisMeal() {
+    if (!dashInlineState || !dashInlineState.analysis.items.length) return;
+    const btn = document.getElementById('dash_save_meal_btn');
+    btn.disabled = true;
+    btn.innerText = 'Saving...';
+
+    const a = dashInlineState.analysis;
+    const items = a.items.map((it, idx) => {
+        const vals = (it.nutrition && it.nutrition.nutrients) || {};
+        return {
+            region_index: idx,
+            recognized_name: it.recognized_name || it.confirmed_name,
+            recognition_confidence: it.confidence || 0,
+            confirmed_name: it.confirmed_name,
+            category: it.category,
+            diet_type: it.diet_type,
+            cooking_method: it.cooking_method,
+            inferred_ingredients: it.inferred_ingredients || [],
+            portion_grams: it.working_grams,
+            portion_confident: Boolean(it.portion && it.portion.portion_confident),
+            portion_note: (it.portion && it.portion.status_message) || '',
+            calories: vals.calories,
+            protein: vals.protein,
+            carbs: vals.carbs,
+            fat: vals.fat,
+            fiber: vals.fiber,
+            sugar: vals.sugar,
+            other_nutrients: {},
+            missing_nutrients: (it.nutrition && it.nutrition.missing_nutrients) || [],
+            nutrition_source: (it.nutrition && it.nutrition.source_label) || 'Unverified',
+            fdc_id: (it.nutrition && it.nutrition.fdc_id) || ''
+        };
+    });
+
+    fetch('/api/analysis/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            meal_date: '{{ selected_date }}',
+            meal_type: document.getElementById('dash_meal_type').value,
+            image_path: a.image_filename || null,
+            annotated_image_path: a.annotated_image_filename || null,
+            reference_type: document.getElementById('dash_plate_ref').value,
+            plate_detected: Boolean(a.vision && a.vision.plate_info),
+            recognized_foods: (a.vision && a.vision.top_5_predictions) || [],
+            workflow_status: a.workflow_stages || [],
+            items: items
+        })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success) {
+            showToast('Meal saved to history & daily summary!', 'success');
+            setTimeout(() => window.location.reload(), 650);
+        } else {
+            btn.disabled = false;
+            btn.innerText = 'Save Meal';
+            showToast(res.error || 'Failed to save meal.', 'error');
+        }
+    });
+}
+
+// Quick Meal Entry Autocomplete & Submit
+function handleQuickFoodSearch(q) {
+    clearTimeout(quickSearchTimer);
+    const list = document.getElementById('quick_food_ac');
+    const term = (q || '').trim();
+    if (term.length < 2) {
+        if (list) list.style.display = 'none';
+        return;
+    }
+    quickSearchTimer = setTimeout(() => {
+        fetch('/api/search?q=' + encodeURIComponent(term))
+            .then(r => r.json())
+            .then(items => {
+                if (!items || !items.length) {
+                    list.style.display = 'none';
+                    return;
+                }
+                list.innerHTML = '';
+                items.slice(0, 6).forEach(it => {
+                    const row = document.createElement('button');
+                    row.type = 'button';
+                    row.style.cssText = 'width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--border); padding:0.5rem 0.75rem; font-size:0.82rem; color:var(--text-dark); cursor:pointer; display:flex; justify-content:space-between;';
+                    row.innerHTML = `<span><strong>${it.name}</strong> <span style="color:var(--text-muted); font-size:0.74rem;">(${it.serving})</span></span><strong style="color:var(--primary);">${Math.round(it.calories)} kcal</strong>`;
+                    row.addEventListener('click', () => {
+                        document.getElementById('quick_food_name').value = it.name;
+                        document.getElementById('quick_cal').value = it.calories;
+                        document.getElementById('quick_pro').value = it.protein;
+                        document.getElementById('quick_carb').value = it.carbs;
+                        document.getElementById('quick_fat').value = it.fat;
+                        list.style.display = 'none';
+                    });
+                    list.appendChild(row);
+                });
+                list.style.display = 'block';
+            }).catch(() => {});
+    }, 200);
+}
+
+document.addEventListener('click', function(e) {
+    const list = document.getElementById('quick_food_ac');
+    if (list && !e.target.closest('.quick-ac-wrap')) list.style.display = 'none';
+});
+
+function submitQuickMealEntry(ev) {
+    ev.preventDefault();
+    const btn = document.getElementById('quick_entry_btn');
+    const dish = document.getElementById('quick_food_name').value.trim();
+    if (!dish) return;
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+
+    fetch('/api/save-analyzed-meal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            meal_date: '{{ selected_date }}',
+            meal_type: document.getElementById('quick_meal_type').value,
+            dish_name: dish,
+            calories: parseFloat(document.getElementById('quick_cal').value) || 0,
+            protein: parseFloat(document.getElementById('quick_pro').value) || 0,
+            carbs: parseFloat(document.getElementById('quick_carb').value) || 0,
+            fat: parseFloat(document.getElementById('quick_fat').value) || 0,
+            serving_description: '1 quick serving'
+        })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success) {
+            showToast(res.message || 'Meal logged!', 'success');
+            setTimeout(() => window.location.reload(), 550);
+        } else {
+            btn.disabled = false;
+            btn.textContent = 'Log Meal to Diary';
+            showToast(res.error || 'Could not log meal.', 'error');
+        }
+    })
+    .catch(() => {
+        btn.disabled = false;
+        btn.textContent = 'Log Meal to Diary';
+        showToast('Network error logging meal.', 'error');
+    });
+}
+
+// Water Tracking (SQLite-Backed)
+function updateWaterUI(w) {
+    if (!w) return;
+    document.getElementById('water_glasses_val').textContent = w.glasses;
+    document.getElementById('water_ml_val').textContent = `${w.amount_ml} ml logged`;
+    document.getElementById('water_pct_badge').textContent = `${w.pct}% of goal`;
+    document.querySelectorAll('#water_glasses_row .water-glass-pill').forEach((el, idx) => {
+        el.classList.toggle('filled', (idx + 1) <= w.glasses);
+    });
+}
+
+function adjustWater(delta) {
+    fetch('/api/water-intake', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: '{{ selected_date }}', delta_glasses: delta })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success) updateWaterUI(res.water);
+    })
+    .catch(() => showToast('Unable to update water tracking.', 'error'));
+}
+
+function setWaterGlasses(count) {
+    fetch('/api/water-intake', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: '{{ selected_date }}', set_glasses: count })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success) updateWaterUI(res.water);
+    })
+    .catch(() => showToast('Unable to update water tracking.', 'error'));
+}
+
+// Recent Meals Category Filter
+function filterRecentMeals(cat, btnEl) {
+    document.querySelectorAll('#recent_meal_filters .category-pill').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    let visible = 0;
+    document.querySelectorAll('.recent-meal-card').forEach(card => {
+        const show = (cat === 'all' || card.dataset.mealCat === cat);
+        card.style.display = show ? 'flex' : 'none';
+        if (show) visible++;
+    });
+    const emptyEl = document.getElementById('recent_meals_empty');
+    if (emptyEl) emptyEl.style.display = visible === 0 ? 'block' : 'none';
+}
+
+// Chart.js: Daily Progress Chart & Weekly Overview Chart (Real SQLite Data)
 document.addEventListener('DOMContentLoaded', function() {
-    const ctx = document.getElementById('dashboardWeeklyChart');
-    if (!ctx) return;
+    if (typeof Chart === 'undefined') return;
+
+    const dailyCtx = document.getElementById('dashboardDailyProgressChart');
+    if (dailyCtx) {
+        new Chart(dailyCtx, {
+            type: 'bar',
+            data: {
+                labels: ['Protein (g)', 'Carbs (g)', 'Fats (g)'],
+                datasets: [
+                    {
+                        label: 'Consumed',
+                        data: [
+                            {{ summary.total_protein|round(1) }},
+                            {{ summary.total_carbs|round(1) }},
+                            {{ summary.total_fat|round(1) }}
+                        ],
+                        backgroundColor: ['#16a34a', '#3b82f6', '#f59e0b'],
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'Daily Target',
+                        data: [
+                            {{ profile.daily_protein_target|round(1) }},
+                            {{ profile.daily_carb_target|round(1) }},
+                            {{ profile.daily_fat_target|round(1) }}
+                        ],
+                        backgroundColor: ['rgba(20, 83, 45, 0.16)', 'rgba(59, 130, 246, 0.16)', 'rgba(245, 158, 11, 0.16)'],
+                        borderColor: ['#14532d', '#2563eb', '#d97706'],
+                        borderWidth: 1.5,
+                        borderRadius: 6
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { beginAtZero: true }, x: { grid: { display: false } } }
+            }
+        });
+    }
 
     const labels = {{ analytics.labels|tojson }};
     const calories = {{ analytics.calories|tojson }};
     const target = {{ analytics.target_val }};
 
-    new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: labels,
-            datasets: [
-                {
-                    label: 'Calories Consumed',
-                    data: calories,
-                    backgroundColor: 'rgba(34, 197, 94, 0.75)',
-                    borderColor: '#16a34a',
-                    borderWidth: 1.5,
-                    borderRadius: 6
-                },
-                {
-                    type: 'line',
-                    label: 'Target (' + target + ' kcal)',
-                    data: Array(labels.length).fill(target),
-                    borderColor: '#ef4444',
-                    borderWidth: 2,
-                    borderDash: [5, 5],
-                    fill: false,
-                    pointRadius: 0
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: {
-                    position: 'top',
-                    labels: { boxWidth: 12, font: { size: 11 } }
-                },
-                tooltip: {
-                    callbacks: {
-                        label: function(context) {
-                            return context.dataset.label + ': ' + context.parsed.y + ' kcal';
-                        }
+    const weekCtx = document.getElementById('dashboardWeeklyChart');
+    if (weekCtx) {
+        new Chart(weekCtx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Calories Consumed',
+                        data: calories,
+                        backgroundColor: 'rgba(22, 163, 74, 0.78)',
+                        borderColor: '#14532d',
+                        borderWidth: 1.5,
+                        borderRadius: 6
+                    },
+                    {
+                        type: 'line',
+                        label: 'Target (' + target + ' kcal)',
+                        data: Array(labels.length).fill(target),
+                        borderColor: '#ef4444',
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        fill: false,
+                        pointRadius: 0
                     }
-                }
+                ]
             },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: { font: { size: 10 } },
-                    grid: { color: 'rgba(0,0,0,0.05)' }
-                },
-                x: {
-                    ticks: { font: { size: 10 } },
-                    grid: { display: false }
-                }
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { beginAtZero: true }, x: { grid: { display: false } } }
             }
-        }
-    });
+        });
+    }
 });
 </script>
 {% endblock %}

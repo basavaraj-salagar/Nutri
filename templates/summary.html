@@ -124,7 +124,7 @@
                     {% for item in items %}
                     <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 0; border-bottom: 1px solid #f1f5f9; gap: 0.75rem;">
                         <div style="display: flex; align-items: center; gap: 0.75rem; flex: 1;">
-                            <img src="{{ item.image_path or url_for('static', filename='images/meals/dal_rice.svg') }}" 
+                            <img src="{% if item.image_path %}{% if item.image_path.startswith('/') or item.image_path.startswith('http') %}{{ item.image_path }}{% else %}{{ url_for('uploaded_file', filename=item.image_path) }}{% endif %}{% else %}{{ url_for('static', filename='images/meals/dal_rice.svg') }}{% endif %}" 
                                  alt="{{ item.food_name }}" 
                                  style="width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: #f8fafc; border: 1px solid #e2e8f0; flex-shrink: 0;"
                                  onerror="this.onerror=null; this.src='/static/images/meals/dal_rice.svg';">

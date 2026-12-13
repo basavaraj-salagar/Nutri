@@ -12,18 +12,15 @@
         Eat Smart. Track Better. Live Healthy.
     </h1>
     <p style="font-size: 1.15rem; max-width: 720px; margin: 0 auto 2rem auto; color: #dcfce7; line-height: 1.6;">
-        Upload meal photos to recognize foods with artificial intelligence, calculate precise macronutrients, and turn your available kitchen ingredients into chef-crafted healthy recipes.
+        Log meals in seconds with Quick Meal Entry, calculate precise macronutrients, and turn your available kitchen ingredients into chef-crafted healthy recipes.
     </p>
 
     <div style="display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap;">
         <a href="{{ url_for('register_view') }}" class="btn" style="background: #22c55e; color: #ffffff; font-weight: 700; font-size: 1.05rem; padding: 0.85rem 2rem; border-radius: 10px; box-shadow: 0 4px 14px rgba(34, 197, 94, 0.4); text-decoration: none;">
             🚀 Get Started Free
         </a>
-        <a href="{{ url_for('demo_login_view') }}" class="btn" style="background: rgba(255, 255, 255, 0.15); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.4); font-weight: 700; font-size: 1.05rem; padding: 0.85rem 1.75rem; border-radius: 10px; backdrop-filter: blur(4px); text-decoration: none;">
-            ⚡ 1-Click Demo Account
-        </a>
         <a href="{{ url_for('upload_view') }}" class="btn" style="background: #ffffff; color: var(--primary); font-weight: 700; font-size: 1.05rem; padding: 0.85rem 1.75rem; border-radius: 10px; text-decoration: none;">
-            📸 Try Meal Photo AI
+            ➕ Quick Meal Entry
         </a>
     </div>
 </div>
@@ -31,10 +28,10 @@
 <!-- 4 Key Highlights Grid -->
 <div class="grid-4" style="margin-bottom: 2.5rem;">
     <div class="card" style="text-align: center; padding: 1.75rem 1.25rem;">
-        <div style="font-size: 2.2rem; margin-bottom: 0.75rem;">📸</div>
-        <h3 style="font-size: 1.1rem; color: var(--primary-dark); font-weight: 700; margin-bottom: 0.5rem;">AI Food Vision</h3>
+        <div style="font-size: 2.2rem; margin-bottom: 0.75rem;">⚡</div>
+        <h3 style="font-size: 1.1rem; color: var(--primary-dark); font-weight: 700; margin-bottom: 0.5rem;">Quick Meal Entry</h3>
         <p style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.5;">
-            Detects multiple dishes and raw ingredients from a single photo with serving sizes and calories.
+            Log meals in seconds from our 77+ food catalog or enter custom ingredients with instant nutrition totals.
         </p>
     </div>
 
@@ -110,14 +107,14 @@
         Ready to take control of your nutrition?
     </h2>
     <p style="color: var(--text-dark); font-size: 1rem; margin-bottom: 1.5rem;">
-        Join NutriTrack today or explore the live dashboard with our instant demo.
+        Join NutriTrack today or sign in to view your personalized nutrition dashboard.
     </p>
     <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
         <a href="{{ url_for('register_view') }}" class="btn btn-primary" style="padding: 0.75rem 2rem; font-size: 1rem; font-weight: 700;">
             Create Free Account
         </a>
-        <a href="{{ url_for('demo_login_view') }}" class="btn btn-secondary" style="padding: 0.75rem 1.75rem; font-size: 1rem; font-weight: 700;">
-            Explore Live Demo
+        <a href="{{ url_for('login_view') }}" class="btn btn-outline" style="padding: 0.75rem 1.75rem; font-size: 1rem; font-weight: 700; background: #fff;">
+            Log In
         </a>
     </div>
 </div>

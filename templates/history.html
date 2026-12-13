@@ -100,6 +100,49 @@
     </div>
 </div>
 
+<!-- Saved AI Food Photo Analyses Section (Module 7) -->
+{% if ai_analyses %}
+<div class="card" style="margin-bottom: 1.5rem;">
+    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+        <h2 class="card-title">🔬 Saved AI Food Photo Analyses ({{ ai_analyses|length }})</h2>
+        <a href="{{ url_for('upload_view') }}" class="btn btn-outline" style="padding: 0.35rem 0.75rem; font-size: 0.82rem;">+ New AI Photo Analysis</a>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1rem;">
+        {% for a in ai_analyses %}
+        <div style="background: var(--bg-light); border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.65rem;">
+            <div style="display: flex; gap: 0.75rem; align-items: center;">
+                {% if a.annotated_image_path or a.image_path %}
+                <img src="{{ url_for('uploaded_file', filename=(a.annotated_image_path or a.image_path)) }}"
+                     alt="AI Analysis #{{ a.id }}"
+                     style="width: 56px; height: 56px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); flex-shrink: 0;">
+                {% endif %}
+                <div style="min-width: 0; flex: 1;">
+                    <strong style="color: var(--primary-dark); font-size: 0.92rem; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        {{ a.confirmed_foods|join(', ') if a.confirmed_foods else 'AI Meal Analysis' }}
+                    </strong>
+                    <div style="font-size: 0.76rem; color: var(--text-muted);">
+                        {{ a.meal_date }} &bull; {{ a.meal_type }} &bull; {{ a.created_at }}
+                    </div>
+                    <div style="font-size: 0.78rem; font-weight: 700; color: var(--primary); margin-top: 2px;">
+                        {{ a.total_calories|round|int if a.total_calories is not none else 'N/A' }} kcal
+                        {% if a.total_portion_grams is not none %}&bull; {{ a.total_portion_grams|round|int }}g{% endif %}
+                    </div>
+                </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                <span class="badge badge-source-usda" style="font-size: 0.68rem; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none;">
+                    {{ a.nutrition_sources[0] if a.nutrition_sources else 'Recorded' }}
+                </span>
+                <a href="{{ url_for('analysis_report_view', analysis_id=a.id) }}" class="btn btn-primary" style="padding: 0.3rem 0.65rem; font-size: 0.78rem;">
+                    View Report &rarr;
+                </a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
 <!-- Meals Table / List -->
 <div class="card" style="padding: 0; overflow: hidden;">
     {% if not meals %}
@@ -148,7 +191,7 @@
                             <img src="{% if m.image_path.startswith('/') or m.image_path.startswith('http') %}{{ m.image_path }}{% else %}{{ url_for('uploaded_file', filename=m.image_path) }}{% endif %}" 
                                  alt="{{ m.food_name }}" 
                                  style="width: 36px; height: 36px; border-radius: 6px; object-fit: cover;"
-                                 onerror="this.onerror=null; this.src='/static/img/foods/default.svg';">
+                                 onerror="this.onerror=null; this.src='/static/images/meals/dal_rice.svg';">
                             {% endif %}
                             <a href="{{ url_for('meal_details_view', log_id=m.id) }}" style="font-weight: 700; color: var(--primary-dark); text-decoration: none;">
                                 {{ m.food_name }}
@@ -240,10 +283,14 @@ function openHistoryEditModal(meal) {
     document.getElementById('h_edit_protein').value = meal.protein;
     document.getElementById('h_edit_carbs').value = meal.carbs;
     document.getElementById('h_edit_fat').value = meal.fat;
-    document.getElementById('historyEditModal').style.display = 'flex';
+    const modal = document.getElementById('historyEditModal');
+    modal.style.display = 'flex';
+    modal.classList.add('active');
 }
 function closeHistoryEditModal() {
-    document.getElementById('historyEditModal').style.display = 'none';
+    const modal = document.getElementById('historyEditModal');
+    modal.classList.remove('active');
+    modal.style.display = 'none';
 }
 </script>
 {% endblock %}

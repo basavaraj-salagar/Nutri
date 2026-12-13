@@ -6,7 +6,12 @@ and ingredient parsing from meal photos or text input.
 
 import re
 import os
+from typing import Dict, List, Optional
 import database
+import food_knowledge
+import food_vision
+import portion_estimator
+import usda_service
 
 
 # Dictionary of common keywords and associations for image / file heuristic detection
@@ -382,97 +387,395 @@ def analyze_text_ingredients(ingredients_text):
     return recognized_items
 
 
+def _build_workflow_stages(
+    validation_ok: bool,
+    vision_ok: bool,
+    segmentation_count: int,
+    needs_confirmation: bool,
+    portion_confident_any: bool,
+    usda_hits: int,
+    total_items: int,
+    saved: bool = False,
+    error_stage: str = "",
+    error_detail: str = "",
+):
+    """
+    Produces the 10-stage Module 6 workflow status list with real, honest states
+    (never displaying fake loading success or fabricated results).
+    """
+    def _stage(key, label, status, detail):
+        return {"key": key, "label": label, "status": status, "detail": detail}
+
+    if not validation_ok:
+        return [
+            _stage("upload", "Image Upload", "completed", "File received."),
+            _stage("validation", "Image Validation", "failed", error_detail or "Validation failed."),
+            _stage("recognition", "AI Food Recognition", "skipped", "Stopped at validation."),
+            _stage("segmentation", "Food Segmentation", "skipped", "Stopped at validation."),
+            _stage("confirmation", "User Confirmation", "pending", "Upload a valid photo or use manual entry."),
+            _stage("portion", "Portion Estimation", "pending", "Waiting for valid food item."),
+            _stage("usda_lookup", "USDA Nutrition Lookup", "pending", "Waiting for confirmed food."),
+            _stage("calculation", "Nutrition Calculation", "pending", "Waiting for portion & lookup."),
+            _stage("report", "Detailed Food Analysis Report", "pending", "Incomplete."),
+            _stage("save", "Save to Meal History", "pending", "Not saved."),
+        ]
+
+    if error_stage == "recognition" or not vision_ok:
+        return [
+            _stage("upload", "Image Upload", "completed", "Image uploaded."),
+            _stage("validation", "Image Validation", "completed", "Format, size, and integrity verified."),
+            _stage("recognition", "AI Food Recognition", "failed", error_detail or "Unrecognized or non-food image."),
+            _stage("segmentation", "Food Segmentation", "skipped", "No food items identified to segment."),
+            _stage("confirmation", "User Confirmation", "action_required", "Enter food manually or upload a clearer photo."),
+            _stage("portion", "Portion Estimation", "pending", "Waiting for food confirmation."),
+            _stage("usda_lookup", "USDA Nutrition Lookup", "pending", "Waiting for food confirmation."),
+            _stage("calculation", "Nutrition Calculation", "pending", "Waiting for confirmed portion."),
+            _stage("report", "Detailed Food Analysis Report", "pending", "Incomplete."),
+            _stage("save", "Save to Meal History", "pending", "Not saved."),
+        ]
+
+    return [
+        _stage("upload", "Image Upload", "completed", "Food photo uploaded successfully."),
+        _stage("validation", "Image Validation", "completed", "JPG/PNG/WEBP integrity & dimensions verified."),
+        _stage(
+            "recognition",
+            "AI Food Recognition",
+            "warning" if needs_confirmation else "completed",
+            "Low confidence — please confirm Top-5 or edit food name." if needs_confirmation else f"Identified {total_items} food region(s) with Food-101 + CLIP.",
+        ),
+        _stage(
+            "segmentation",
+            "Food Segmentation",
+            "completed" if segmentation_count > 0 else "warning",
+            f"Segmented {segmentation_count} distinct food region(s) & computed visible pixel areas.",
+        ),
+        _stage(
+            "confirmation",
+            "User Confirmation",
+            "action_required",
+            "Confirm or correct AI-predicted food names and preparation before saving.",
+        ),
+        _stage(
+            "portion",
+            "Portion Estimation",
+            "completed" if portion_confident_any else "warning",
+            "Calibrated against plate/reference scale (with uncertainty bounds)." if portion_confident_any else "Insufficient scale reference — please verify gram weights manually.",
+        ),
+        _stage(
+            "usda_lookup",
+            "USDA Nutrition Lookup",
+            "completed" if usda_hits > 0 else "warning",
+            f"Matched {usda_hits}/{total_items} item(s) against USDA FoodData Central." if usda_hits > 0 else "USDA matches unavailable or missing; fallback/manual review needed.",
+        ),
+        _stage(
+            "calculation",
+            "Nutrition Calculation",
+            "completed" if total_items > 0 else "warning",
+            "Calculated per-portion macros & micronutrients (missing nutrients shown as N/A).",
+        ),
+        _stage(
+            "report",
+            "Detailed Food Analysis Report",
+            "completed",
+            "Interactive nutrition dashboard ready for review.",
+        ),
+        _stage(
+            "save",
+            "Save to Meal History",
+            "completed" if saved else "pending",
+            "Saved to SQLite analysis & meal history." if saved else "Click 'Confirm & Save to Meal History' when ready.",
+        ),
+    ]
+
+
+def build_item_analysis(
+    food_name: str,
+    region_data: Optional[Dict] = None,
+    calibration: Optional[Dict] = None,
+    plate_info: Optional[Dict] = None,
+    image_area_px: int = 1,
+    override_grams: Optional[float] = None,
+    selected_fdc_id: Optional[str] = None,
+) -> Dict:
+    """
+    Runs complete culinary metadata + portion estimation + USDA lookup + nutrition
+    calculation for a single identified or user-corrected food item.
+    """
+    reg = region_data or {}
+    meta = food_knowledge.get_culinary_metadata(food_name)
+    conf = float(reg.get("confidence", 0.0))
+
+    # Portion estimation
+    if calibration is None:
+        calibration = portion_estimator.resolve_reference_area_cm2("auto", plate_detected=False)
+
+    portion = portion_estimator.estimate_portion_for_region(
+        food_name=food_name,
+        region_area_ratio=float(reg.get("area_ratio", 0.35)),
+        image_area_px=max(1, int(image_area_px)),
+        region_pixels=int(reg.get("region_pixels", max(1, int(image_area_px * 0.35)))),
+        calibration=calibration,
+        plate_pixels=plate_info.get("plate_pixels") if plate_info else None,
+        confidence=conf if reg else 0.90,
+    )
+
+    # Determine working grams: explicit override > calibrated estimate > typical serving hint (marked manual_required)
+    if override_grams is not None and float(override_grams) > 0:
+        working_grams = round(float(override_grams), 1)
+        portion["user_overridden_grams"] = working_grams
+    elif portion["estimated_grams"] is not None:
+        working_grams = portion["estimated_grams"]
+    else:
+        working_grams = portion["recommended_input_grams"]
+
+    # USDA lookup
+    usda_res = usda_service.search_usda_foods(food_name, page_size=8)
+    records = usda_res.get("records") or []
+    fallback_records = usda_res.get("fallback_records") or []
+    all_candidates = records + [f for f in fallback_records if f["fdc_id"] not in {r["fdc_id"] for r in records}]
+
+    chosen_record = None
+    if selected_fdc_id:
+        for cand in all_candidates:
+            if str(cand["fdc_id"]) == str(selected_fdc_id):
+                chosen_record = cand
+                break
+        if chosen_record is None:
+            chosen_record = usda_service.get_usda_food_detail(selected_fdc_id)
+
+    if chosen_record is None and all_candidates:
+        chosen_record = all_candidates[0]
+
+    calc = usda_service.calculate_nutrition_for_grams(chosen_record, working_grams)
+
+    return {
+        "region_index": reg.get("region_index", 0),
+        "recognized_name": reg.get("name", food_name),
+        "confirmed_name": food_name,
+        "user_hint_name": reg.get("user_hint_name"),
+        "confidence": conf,
+        "confidence_pct": reg.get("confidence_pct", round(conf * 100, 1)),
+        "top_5": reg.get("top_5", []),
+        "bbox": reg.get("bbox"),
+        "region_source": reg.get("region_source", "User Entry"),
+        "category": meta.get("category", "General"),
+        "diet_type": meta.get("diet_type", "Unverified"),
+        "cooking_method": meta.get("cooking_method", "Unverified"),
+        "inferred_ingredients": meta.get("inferred_ingredients", []),
+        "ingredients_note": "Inferred typical ingredients (AI/culinary estimate — not verified from photo)",
+        "portion": portion,
+        "working_grams": working_grams,
+        "usda_search": {
+            "status": usda_res.get("status"),
+            "message": usda_res.get("message"),
+            "using_demo_key": usda_res.get("using_demo_key", True),
+            "candidates": all_candidates[:8],
+            "selected_fdc_id": chosen_record.get("fdc_id") if chosen_record else None,
+        },
+        "nutrition": calc,
+    }
+
+
+def run_photo_analysis_pipeline(
+    filepath: str,
+    original_filename: str,
+    upload_folder: str,
+    food_hint: str = "",
+    reference_type: str = "auto",
+    custom_diameter_cm: Optional[float] = None,
+) -> Dict:
+    """
+    Executes the full Modules 1–6 AI Food Image Analysis pipeline.
+    """
+    vision_result = food_vision.analyze_food_image(
+        filepath=filepath,
+        original_filename=original_filename,
+        upload_folder=upload_folder,
+        food_hint=food_hint,
+    )
+
+    if not vision_result.get("validation_ok"):
+        err = vision_result.get("error") or {"code": "INVALID_IMAGE", "message": "Invalid image upload."}
+        stages = _build_workflow_stages(
+            validation_ok=False,
+            vision_ok=False,
+            segmentation_count=0,
+            needs_confirmation=True,
+            portion_confident_any=False,
+            usda_hits=0,
+            total_items=0,
+            error_stage="validation",
+            error_detail=err["message"],
+        )
+        return {
+            "success": False,
+            "error": err,
+            "vision": vision_result,
+            "items": [],
+            "totals": {},
+            "workflow_stages": stages,
+        }
+
+    if not vision_result.get("is_food_image") or vision_result.get("error"):
+        err = vision_result.get("error") or {
+            "code": "UNRECOGNIZED_FOOD",
+            "message": "Could not recognize food in this image.",
+        }
+        stages = _build_workflow_stages(
+            validation_ok=True,
+            vision_ok=False,
+            segmentation_count=0,
+            needs_confirmation=True,
+            portion_confident_any=False,
+            usda_hits=0,
+            total_items=0,
+            error_stage="recognition",
+            error_detail=err["message"],
+        )
+        return {
+            "success": False,
+            "error": err,
+            "vision": vision_result,
+            "items": [],
+            "totals": {},
+            "workflow_stages": stages,
+        }
+
+    img_meta = vision_result.get("image_meta", {})
+    img_area_px = max(1, int(img_meta.get("width", 1)) * int(img_meta.get("height", 1)))
+    plate_info = vision_result.get("plate_info")
+
+    calibration = portion_estimator.resolve_reference_area_cm2(
+        reference_type=reference_type,
+        custom_diameter_cm=custom_diameter_cm,
+        plate_detected=plate_info is not None,
+        plate_area_ratio=plate_info.get("plate_area_ratio") if plate_info else None,
+    )
+
+    items: List[Dict] = []
+    for reg in vision_result.get("detected_regions", []):
+        target_name = reg.get("user_hint_name") or reg["name"]
+        item_analysis = build_item_analysis(
+            food_name=target_name,
+            region_data=reg,
+            calibration=calibration,
+            plate_info=plate_info,
+            image_area_px=img_area_px,
+        )
+        items.append(item_analysis)
+
+    totals = compute_meal_totals(items)
+    usda_hits = sum(1 for it in items if it["nutrition"].get("source_type") == "usda")
+    portion_confident_any = any(it["portion"].get("portion_confident") for it in items)
+
+    stages = _build_workflow_stages(
+        validation_ok=True,
+        vision_ok=True,
+        segmentation_count=len(vision_result.get("detected_regions", [])),
+        needs_confirmation=bool(vision_result.get("low_confidence")),
+        portion_confident_any=portion_confident_any,
+        usda_hits=usda_hits,
+        total_items=len(items),
+    )
+
+    return {
+        "success": True,
+        "error": None,
+        "image_filename": os.path.basename(filepath),
+        "annotated_image_filename": vision_result.get("annotated_image_filename"),
+        "vision": vision_result,
+        "calibration": calibration,
+        "items": items,
+        "totals": totals,
+        "workflow_stages": stages,
+    }
+
+
+def compute_meal_totals(items: List[Dict]) -> Dict:
+    """
+    Aggregates meal-level nutrition totals across items.
+    CRITICAL: Only sums nutrients present in at least one item; if a nutrient
+    is missing across ALL items, keeps its total as None (never silently 0).
+    """
+    nutrient_keys = list(usda_service.NUTRIENT_MAP.keys())
+    totals: Dict[str, Any] = {}
+    partial_flags: Dict[str, bool] = {}
+
+    for key in nutrient_keys:
+        vals = [
+            it.get("nutrition", {}).get("nutrients", {}).get(key)
+            for it in items
+        ]
+        present = [float(v) for v in vals if v is not None]
+        if not present:
+            totals[key] = None
+            partial_flags[key] = False
+        else:
+            precision = 1 if key in ("calories", "sodium", "potassium", "calcium") else 2
+            totals[key] = round(sum(present), precision)
+            partial_flags[key] = len(present) < len(items)
+
+    total_grams_vals = [float(it.get("working_grams")) for it in items if it.get("working_grams") is not None]
+    totals["total_grams"] = round(sum(total_grams_vals), 1) if total_grams_vals else None
+    totals["partial_flags"] = partial_flags
+    totals["item_count"] = len(items)
+    return totals
+
+
 def analyze_meal_photo(filename, filepath=None, food_hint=None):
     """
-    AI Visual Food Recognition engine:
-    1. If GEMINI_API_KEY is configured and filepath exists, uses Google Gemini Multimodal Vision AI.
-    2. If user provided a dish/food hint (e.g. 'Chicken Biryani', '2 Rotis with Dal'), parses and returns high-confidence matches.
-    3. Analyzes meal photo filename tags and food keywords.
-    4. Provides intelligent balanced meal estimation with clear portion notes.
+    Legacy/compatibility helper used by existing callers & unit tests.
+    When a real file on disk is provided, uses the new Computer Vision + USDA
+    pipeline and projects results into the legacy item list shape if needed.
+    When filepath is None (e.g. unit test without image file), retains tag matching.
     """
-    # 1. Check for Gemini Vision Multimodal AI (if API key is present)
-    gemini_key = os.environ.get("GEMINI_API_KEY")
-    if gemini_key and filepath and os.path.exists(filepath):
-        try:
-            import base64
-            import json
-            import urllib.request
+    if filepath and os.path.exists(filepath):
+        pipeline_res = run_photo_analysis_pipeline(
+            filepath=filepath,
+            original_filename=filename,
+            upload_folder=os.path.dirname(filepath),
+            food_hint=food_hint or "",
+        )
+        if pipeline_res.get("success") and pipeline_res.get("items"):
+            legacy_items = []
+            for it in pipeline_res["items"]:
+                n = it["nutrition"]["nutrients"]
+                legacy_items.append({
+                    "food_id": None,
+                    "name": it["confirmed_name"],
+                    "category": it["category"],
+                    "quantity": it["working_grams"] or 100.0,
+                    "unit": "g",
+                    "calories": n.get("calories") if n.get("calories") is not None else 0.0,
+                    "protein": n.get("protein") if n.get("protein") is not None else 0.0,
+                    "carbs": n.get("carbs") if n.get("carbs") is not None else 0.0,
+                    "fat": n.get("fat") if n.get("fat") is not None else 0.0,
+                    "fiber": n.get("fiber") if n.get("fiber") is not None else 0.0,
+                    "confidence": it["confidence_pct"],
+                    "portion_note": it["portion"]["status_message"],
+                })
+            return legacy_items
 
-            with open(filepath, "rb") as f:
-                img_b64 = base64.b64encode(f.read()).decode("utf-8")
-
-            ext = os.path.splitext(filename)[1].lower().replace(".", "")
-            mime_type = "image/jpeg" if ext in ["jpg", "jpeg"] else f"image/{ext}" if ext else "image/jpeg"
-
-            prompt = (
-                "Analyze this meal photo. Identify all individual food items with estimated portions. "
-                "Reply with ONLY a comma-separated list of items and quantities, like: '1 bowl cooked white rice, 1 bowl dal curry, 100g salad'. "
-                "Do not include any explanation or extra text."
-            )
-
-            req_body = {
-                "contents": [{
-                    "parts": [
-                        {"text": prompt},
-                        {"inline_data": {"mime_type": mime_type, "data": img_b64}}
-                    ]
-                }],
-                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 200}
-            }
-
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={gemini_key}"
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(req_body).encode("utf-8"),
-                headers={"Content-Type": "application/json"}
-            )
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                resp_data = json.loads(resp.read().decode("utf-8"))
-                candidate_text = resp_data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                if candidate_text:
-                    gemini_detected = analyze_text_ingredients(candidate_text)
-                    if gemini_detected:
-                        for g in gemini_detected:
-                            g["confidence"] = 96
-                            g["portion_note"] = f"Gemini Vision AI: {g.get('portion_note', '')}"
-                        return gemini_detected
-        except Exception as e:
-            print(f"Gemini API vision fallback to local model: {e}")
-
-    # 2. If user supplied a dish name / ingredients hint with their photo
     if food_hint and food_hint.strip():
         hint_items = analyze_text_ingredients(food_hint.strip())
         if hint_items:
             for item in hint_items:
                 item["confidence"] = 95
-                item["portion_note"] = f"Verified from photo & dish description: {item['quantity']} {item['unit']}"
+                item["portion_note"] = f"Verified from dish description: {item['quantity']} {item['unit']}"
             return hint_items
 
-    # 3. Analyze image filename keywords and food patterns
+    # Filename tag matching (used by legacy unit tests when no image file exists)
     clean_name = os.path.basename(filename).lower()
     clean_name = re.sub(r"[_\-\.]+", " ", clean_name)
-    
+
     detected_foods = []
-    matched_any = False
     for keyword, db_name in FOOD_SYNONYMS.items():
         if keyword in clean_name:
             food_match = database.get_food_by_name(db_name)
             if food_match and food_match["name"] not in [d["name"] for d in detected_foods]:
-                matched_any = True
                 macro_data = calculate_item_macros(food_match, quantity=1.0)
                 macro_data["confidence"] = 92
                 macro_data["portion_note"] = f"Visual estimation: 1 standard portion ({food_match['serving_size']} {food_match['serving_unit']})"
                 detected_foods.append(macro_data)
-
-    # 4. If generic photo name (like photo.jpg, IMG_001.png, meal.jpeg)
-    if not matched_any:
-        sample_items = ["Cooked White Rice", "Dal / Yellow Lentil Curry", "Mixed Green Salad"]
-        for s_name in sample_items:
-            f = database.get_food_by_name(s_name)
-            if f:
-                item_data = calculate_item_macros(f, quantity=1.0)
-                item_data["confidence"] = 88
-                item_data["portion_note"] = f"AI portion estimate: 1 {f['serving_unit']}"
-                detected_foods.append(item_data)
 
     return detected_foods

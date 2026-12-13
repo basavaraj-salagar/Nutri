@@ -5,20 +5,32 @@
 {% block content %}
 <div class="page-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.75rem;">
     <div>
-        <h1 style="color: var(--primary-dark); font-size: 1.85rem; font-weight: 800; display: flex; align-items: center; gap: 0.6rem;">
-            <span>📈</span> Nutrition Analytics & Trends
+        <h1 style="color: var(--primary); font-size: 1.8rem; font-weight: 800; display: flex; align-items: center; gap: 0.6rem;">
+            <i data-lucide="bar-chart-3" style="width: 24px; height: 24px; color: var(--secondary);"></i>
+            <span>Nutrition Reports &amp; Analytics</span>
         </h1>
-        <p style="color: var(--text-muted); font-size: 0.95rem; margin-top: 0.25rem;">
-            Comprehensive tracking of your daily calorie intake, macronutrient splits, and progress toward goals.
+        <p style="color: var(--text-muted); font-size: 0.94rem; margin-top: 0.25rem;">
+            Comprehensive tracking of your daily calorie intake, macronutrient splits, and meal-wise breakdown from SQLite.
         </p>
     </div>
-    <div style="display: flex; gap: 0.5rem; align-items: center; background: #ffffff; padding: 0.35rem; border-radius: 8px; border: 1px solid var(--border);">
-        <a href="{{ url_for('analytics_view', days=7) }}" class="btn {% if days == 7 %}btn-primary{% else %}btn-outline{% endif %}" style="padding: 0.4rem 0.9rem; font-size: 0.85rem;">
-            Last 7 Days
+    <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+        <div style="display: flex; gap: 0.4rem; align-items: center; background: var(--card-bg); padding: 0.35rem; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow);">
+            <a href="{{ url_for('analytics_view', days=7) }}" class="btn {% if days == 7 %}btn-primary{% else %}btn-outline{% endif %}" style="padding: 0.42rem 0.9rem; font-size: 0.85rem; border-radius: 9px;">
+                Last 7 Days
+            </a>
+            <a href="{{ url_for('analytics_view', days=30) }}" class="btn {% if days == 30 %}btn-primary{% else %}btn-outline{% endif %}" style="padding: 0.42rem 0.9rem; font-size: 0.85rem; border-radius: 9px;">
+                Last 30 Days
+            </a>
+        </div>
+        <a href="{{ url_for('export_diary', format='csv', days=days) }}" class="btn btn-outline" style="padding: 0.48rem 0.85rem; font-size: 0.84rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+            <i data-lucide="download" style="width: 15px; height: 15px;"></i> Download CSV
         </a>
-        <a href="{{ url_for('analytics_view', days=30) }}" class="btn {% if days == 30 %}btn-primary{% else %}btn-outline{% endif %}" style="padding: 0.4rem 0.9rem; font-size: 0.85rem;">
-            Last 30 Days
+        <a href="{{ url_for('export_diary', format='json', days=days) }}" class="btn btn-outline" style="padding: 0.48rem 0.85rem; font-size: 0.84rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+            <i data-lucide="file-json" style="width: 15px; height: 15px;"></i> JSON
         </a>
+        <button type="button" class="btn btn-primary" onclick="window.print()" style="padding: 0.48rem 0.85rem; font-size: 0.84rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+            <i data-lucide="printer" style="width: 15px; height: 15px;"></i> Print / PDF
+        </button>
     </div>
 </div>
 
@@ -118,6 +130,57 @@
             <canvas id="categoriesBarChart"></canvas>
         </div>
     </div>
+</div>
+
+<!-- Period Meal History Table -->
+<div class="card" style="margin-bottom: 2rem;">
+    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+        <div>
+            <h3 style="font-size: 1.12rem; font-weight: 700; color: var(--text-dark); margin: 0;">
+                📋 Logged Meals (Last {{ days }} Days)
+            </h3>
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0.2rem 0 0 0;">
+                Real SQLite records included in your downloadable CSV / JSON report.
+            </p>
+        </div>
+        <a href="{{ url_for('history_view') }}" class="btn btn-outline" style="padding: 0.35rem 0.75rem; font-size: 0.82rem;">Full Meal History &rarr;</a>
+    </div>
+    {% if period_meals %}
+    <div style="overflow-x: auto;">
+        <table class="data-table" style="width: 100%; border-collapse: collapse; font-size: 0.88rem;">
+            <thead>
+                <tr style="text-align: left; border-bottom: 2px solid var(--border); color: var(--text-muted);">
+                    <th style="padding: 0.65rem 0.75rem;">Date</th>
+                    <th style="padding: 0.65rem 0.75rem;">Meal</th>
+                    <th style="padding: 0.65rem 0.75rem;">Food Item</th>
+                    <th style="padding: 0.65rem 0.75rem;">Calories</th>
+                    <th style="padding: 0.65rem 0.75rem;">Protein</th>
+                    <th style="padding: 0.65rem 0.75rem;">Carbs</th>
+                    <th style="padding: 0.65rem 0.75rem;">Fat</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in period_meals %}
+                <tr style="border-bottom: 1px solid var(--border);">
+                    <td style="padding: 0.6rem 0.75rem;">{{ m.meal_date }}</td>
+                    <td style="padding: 0.6rem 0.75rem;"><span class="badge badge-all">{{ m.meal_type }}</span></td>
+                    <td style="padding: 0.6rem 0.75rem; font-weight: 700;">
+                        <a href="{{ url_for('meal_details_view', log_id=m.id) }}" style="color: var(--primary-dark); text-decoration: none;">{{ m.food_name }}</a>
+                    </td>
+                    <td style="padding: 0.6rem 0.75rem; font-weight: 700; color: var(--primary);">{{ m.calories|round(1) }} kcal</td>
+                    <td style="padding: 0.6rem 0.75rem;">{{ m.protein|round(1) }}g</td>
+                    <td style="padding: 0.6rem 0.75rem;">{{ m.carbs|round(1) }}g</td>
+                    <td style="padding: 0.6rem 0.75rem;">{{ m.fat|round(1) }}g</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div style="text-align: center; padding: 1.75rem; color: var(--text-muted);">
+        No meals logged during the last {{ days }} days yet.
+    </div>
+    {% endif %}
 </div>
 
 <!-- Embedded Analytics Data for Chart.js -->

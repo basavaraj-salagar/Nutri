@@ -5,6 +5,7 @@ Handles SQLite database initialization, food seeding, snack catalog, delivery or
 
 import sqlite3
 import os
+import json
 import shutil
 import random
 import tempfile
@@ -43,9 +44,10 @@ else:
 
 
 def get_db_connection():
-    """Returns a SQLite connection with row factory enabled."""
+    """Returns a SQLite connection with row factory and foreign keys enabled."""
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 
@@ -120,6 +122,76 @@ def init_db():
             fat REAL NOT NULL,
             image_path TEXT,
             logged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    # Migration for AI analysis linkage & extra macro tracking on meal_logs
+    cursor.execute("PRAGMA table_info(meal_logs)")
+    meal_log_cols = [row["name"] for row in cursor.fetchall()]
+    if "analysis_id" not in meal_log_cols:
+        cursor.execute("ALTER TABLE meal_logs ADD COLUMN analysis_id INTEGER")
+    if "nutrition_source" not in meal_log_cols:
+        cursor.execute("ALTER TABLE meal_logs ADD COLUMN nutrition_source TEXT")
+    if "portion_grams" not in meal_log_cols:
+        cursor.execute("ALTER TABLE meal_logs ADD COLUMN portion_grams REAL")
+    if "fiber" not in meal_log_cols:
+        cursor.execute("ALTER TABLE meal_logs ADD COLUMN fiber REAL")
+    if "sugar" not in meal_log_cols:
+        cursor.execute("ALTER TABLE meal_logs ADD COLUMN sugar REAL")
+
+    # 3b. AI Meal Analyses & Itemized Analysis History (Module 7)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS ai_meal_analyses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL DEFAULT 1,
+            meal_date TEXT NOT NULL,
+            meal_type TEXT NOT NULL DEFAULT 'Lunch',
+            image_path TEXT,
+            annotated_image_path TEXT,
+            reference_type TEXT DEFAULT 'auto',
+            plate_detected INTEGER DEFAULT 0,
+            recognized_foods_json TEXT,
+            confirmed_foods_json TEXT,
+            total_portion_grams REAL,
+            total_calories REAL,
+            total_protein REAL,
+            total_carbs REAL,
+            total_fat REAL,
+            total_fiber REAL,
+            total_sugar REAL,
+            nutrition_sources_json TEXT,
+            workflow_status_json TEXT,
+            notes TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS ai_meal_analysis_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            analysis_id INTEGER NOT NULL,
+            region_index INTEGER DEFAULT 0,
+            recognized_name TEXT,
+            recognition_confidence REAL,
+            confirmed_name TEXT NOT NULL,
+            category TEXT,
+            diet_type TEXT,
+            cooking_method TEXT,
+            inferred_ingredients_json TEXT,
+            portion_grams REAL,
+            portion_confident INTEGER DEFAULT 0,
+            portion_note TEXT,
+            calories REAL,
+            protein REAL,
+            carbs REAL,
+            fat REAL,
+            fiber REAL,
+            sugar REAL,
+            other_nutrients_json TEXT,
+            missing_nutrients_json TEXT,
+            nutrition_source TEXT,
+            fdc_id TEXT,
+            FOREIGN KEY (analysis_id) REFERENCES ai_meal_analyses(id) ON DELETE CASCADE
         )
     """)
 
@@ -202,6 +274,20 @@ def init_db():
         )
     """)
 
+    # Hydration / Water Intake Tracking Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS water_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL DEFAULT 1,
+            log_date TEXT NOT NULL,
+            glasses INTEGER NOT NULL DEFAULT 0,
+            amount_ml INTEGER NOT NULL DEFAULT 0,
+            target_glasses INTEGER NOT NULL DEFAULT 8,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, log_date)
+        )
+    """)
+
     # 8. Meals Table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS meals (
@@ -218,6 +304,20 @@ def init_db():
             notes TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    """)
+
+    # Hydration / Water Intake Tracking Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS water_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL DEFAULT 1,
+            log_date TEXT NOT NULL,
+            glasses INTEGER NOT NULL DEFAULT 0,
+            amount_ml INTEGER NOT NULL DEFAULT 0,
+            target_glasses INTEGER NOT NULL DEFAULT 8,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, log_date)
         )
     """)
 
@@ -300,6 +400,25 @@ def init_db():
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )
     """)
+
+    # Hydration / Water Intake Tracking Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS water_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL DEFAULT 1,
+            log_date TEXT NOT NULL,
+            glasses INTEGER NOT NULL DEFAULT 0,
+            amount_ml INTEGER NOT NULL DEFAULT 0,
+            target_glasses INTEGER NOT NULL DEFAULT 8,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, log_date)
+        )
+    """)
+
+    # Performance Indexes for Multi-User Diary, Analytics & AI History Queries
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_meal_logs_user_date ON meal_logs(user_id, meal_date)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_meals_user_date ON meals(user_id, meal_date)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_ai_analyses_user_date ON ai_meal_analyses(user_id, meal_date)")
 
     # Seed Default User 'Alex Smith' if users table is empty
     cursor.execute("SELECT COUNT(*) FROM users")
@@ -489,10 +608,26 @@ def init_db():
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, item)
 
+    # Ensure key regional Indian foods requested by users are seeded as non-snack meals
+    regional_indian_foods = [
+        ("Ragi Mudde", "Indian & Regional", 1, "ball (200g)", 196.0, 4.2, 41.5, 0.8, 6.5, "vegan", "/static/images/meals/dal_rice.svg", 0, 50.0),
+        ("Jolada Rotti", "Indian & Regional", 2, "rottis (90g)", 198.0, 6.0, 40.5, 1.8, 5.8, "vegan", "/static/images/meals/chapati.svg", 0, 45.0),
+        ("Sambar", "Indian & Regional", 1, "bowl (180g)", 125.0, 5.8, 19.5, 2.8, 5.2, "vegan", "/static/images/meals/dal_curry.svg", 0, 55.0),
+        ("Upma", "Breakfast", 1, "bowl (180g)", 250.0, 6.2, 38.0, 8.0, 3.2, "vegetarian", "/static/images/meals/khichdi.svg", 0, 55.0),
+        ("Poha", "Breakfast", 1, "bowl (160g)", 215.0, 4.5, 37.0, 5.8, 2.8, "vegan", "/static/images/meals/veg_pulao.svg", 0, 45.0),
+    ]
+    for r_item in regional_indian_foods:
+        cursor.execute("SELECT id FROM foods WHERE LOWER(name) = LOWER(?)", (r_item[0],))
+        if not cursor.fetchone():
+            cursor.execute("""
+                INSERT INTO foods (
+                    name, category, serving_size, serving_unit,
+                    calories, protein, carbs, fat, fiber, diet_type, image_url, is_snack, price
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, r_item)
+
     # Sync foods into food_database table
-    cursor.execute("SELECT COUNT(*) FROM food_database")
-    if cursor.fetchone()[0] == 0:
-        cursor.execute("INSERT OR IGNORE INTO food_database SELECT * FROM foods")
+    cursor.execute("INSERT OR IGNORE INTO food_database SELECT * FROM foods")
 
     # Seed 20 diverse recipes for Ingredient-Based Meal Suggestions
     cursor.execute("SELECT COUNT(*) FROM recipes")
@@ -1016,13 +1151,16 @@ def get_meal_log_by_id(log_id):
     return log
 
 
-def update_meal_log_quantity(log_id, new_quantity):
+def update_meal_log_quantity(log_id, new_quantity, user_id=None):
     """
     Updates the portion/quantity of a logged meal in SQLite and accurately recalculates macros.
     """
     init_db()
     conn = get_db_connection()
-    log = conn.execute("SELECT * FROM meal_logs WHERE id = ?", (log_id,)).fetchone()
+    if user_id is not None:
+        log = conn.execute("SELECT * FROM meal_logs WHERE id = ? AND user_id = ?", (log_id, user_id)).fetchone()
+    else:
+        log = conn.execute("SELECT * FROM meal_logs WHERE id = ?", (log_id,)).fetchone()
     if not log:
         conn.close()
         return False
@@ -1049,10 +1187,10 @@ def update_meal_log_quantity(log_id, new_quantity):
     return True
 
 
-def get_personalized_suggestions(date_str):
-    """Generates intelligent meal and snack suggestions."""
-    summary = get_daily_summary(date_str)
-    profile = get_profile()
+def get_personalized_suggestions(date_str, user_id=1):
+    """Generates intelligent meal and snack suggestions scoped to user_id."""
+    summary = get_daily_summary(date_str, user_id=user_id)
+    profile = get_profile(user_id=user_id)
     remaining_cal = summary["remaining_calories"]
     remaining_protein = summary["target_protein"] - summary["total_protein"]
 
@@ -1102,7 +1240,7 @@ def get_personalized_suggestions(date_str):
 # Delivery System Operations
 # =========================================================================
 
-def create_delivery_order(customer_name, phone, delivery_address, delivery_slot, payment_method, cart_items, auto_log_to_diary=True):
+def create_delivery_order(customer_name, phone, delivery_address, delivery_slot, payment_method, cart_items, auto_log_to_diary=True, user_id=1):
     """
     Creates a new delivery order, calculates subtotal & nutrition totals,
     links order items, and optionally auto-logs items to today's diary.
@@ -1168,9 +1306,9 @@ def create_delivery_order(customer_name, phone, delivery_address, delivery_slot,
             subtotal, delivery_fee, total_price,
             total_calories, total_protein, total_carbs, total_fat,
             status, rider_name, rider_phone, estimated_delivery_time, auto_logged
-        ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed', 'Rahul Sharma', '+91 98765 43210', '30-40 mins', ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed', 'Rahul Sharma', '+91 98765 43210', '30-40 mins', ?)
     """, (
-        order_num, customer_name, phone, delivery_address,
+        order_num, user_id, customer_name, phone, delivery_address,
         delivery_slot, payment_method, round(subtotal, 2), delivery_fee, round(total_price, 2),
         round(total_cals, 1), round(total_pro, 1), round(total_carbs, 1), round(total_fat, 1),
         1 if auto_log_to_diary else 0
@@ -1196,9 +1334,9 @@ def create_delivery_order(customer_name, phone, delivery_address, delivery_slot,
                 INSERT INTO meal_logs (
                     user_id, meal_date, meal_type, food_name,
                     quantity, unit, calories, protein, carbs, fat, image_path
-                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
-                today_str, meal_type, rit["food_name"], float(rit["quantity"]),
+                user_id, today_str, meal_type, rit["food_name"], float(rit["quantity"]),
                 rit["unit"], round(float(rit["calories"]), 1), round(float(rit["protein"]), 1),
                 round(float(rit["carbs"]), 1), round(float(rit["fat"]), 1), rit["image_url"]
             ))
@@ -1533,8 +1671,11 @@ def get_meal_history(user_id=1, search_query=None, start_date=None, end_date=Non
         query += " AND meal_date <= ?"
         params.append(end_date)
     if meal_type and meal_type != "All":
-        query += " AND meal_type = ?"
-        params.append(meal_type)
+        if meal_type in ("Snack", "Snacks"):
+            query += " AND meal_type IN ('Snack', 'Snacks')"
+        else:
+            query += " AND meal_type = ?"
+            params.append(meal_type)
     query += " ORDER BY meal_date DESC, id DESC"
     cursor.execute(query, params)
     rows = cursor.fetchall()
@@ -1662,14 +1803,16 @@ def get_nutrition_analytics(user_id=1, days=7):
         GROUP BY meal_type
     """, (user_id, dates[0]))
     cat_rows = cursor.fetchall()
-    cat_map = {r["meal_type"]: round(r["total_cal"] or 0, 1) for r in cat_rows}
+    cat_map = {}
+    category_breakdown = {"Breakfast": 0, "Lunch": 0, "Dinner": 0, "Snacks": 0}
+    for r in cat_rows:
+        mtype = r["meal_type"]
+        norm = "Snacks" if mtype in ("Snack", "Snacks") else mtype
+        cat_map[norm] = round(cat_map.get(norm, 0.0) + float(r["total_cal"] or 0.0), 1)
+        category_breakdown[norm] = category_breakdown.get(norm, 0) + int(r["count"] or 0)
+
     category_labels = ["Breakfast", "Lunch", "Dinner", "Snacks"]
     category_calories = [cat_map.get(lbl, 0.0) for lbl in category_labels]
-
-    category_breakdown = {r["meal_type"]: r["count"] for r in cat_rows}
-    for lbl in ["Breakfast", "Lunch", "Dinner", "Snack", "Snacks"]:
-        if lbl not in category_breakdown:
-            category_breakdown[lbl] = 0
 
     total_consumed_cals = round(sum(calories_data), 1)
     active_days = sum(1 for c in calories_data if c > 0) or 1
@@ -1747,3 +1890,279 @@ def update_user_preferences(user_id=1, dark_mode=None, unit_system=None, email_r
     conn.commit()
     conn.close()
     return True
+
+
+# -------------------------------------------------------------------------
+# AI Food Image Analysis History (Module 7)
+# -------------------------------------------------------------------------
+def save_ai_meal_analysis(
+    user_id,
+    meal_date,
+    meal_type,
+    image_path,
+    annotated_image_path,
+    reference_type,
+    plate_detected,
+    recognized_foods,
+    items,
+    workflow_status=None,
+    notes="",
+    also_log_to_diary=True,
+):
+    """
+    Saves a complete AI food analysis report (header + itemized foods + sources)
+    into ai_meal_analyses and ai_meal_analysis_items, and optionally logs each
+    confirmed item into meal_logs so the user's daily diary & charts update.
+    Returns (analysis_id, logged_ids).
+    """
+    init_db()
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    def _sum_optional(field):
+        vals = [item.get(field) for item in items if item.get(field) is not None]
+        return round(sum(float(v) for v in vals), 2) if vals else None
+
+    confirmed_names = [item.get("confirmed_name") or item.get("name", "Food") for item in items]
+    sources = list(dict.fromkeys(item.get("nutrition_source") or "Unverified" for item in items))
+
+    total_grams = _sum_optional("portion_grams")
+    total_cal = _sum_optional("calories")
+    total_pro = _sum_optional("protein")
+    total_carb = _sum_optional("carbs")
+    total_fat = _sum_optional("fat")
+    total_fiber = _sum_optional("fiber")
+    total_sugar = _sum_optional("sugar")
+
+    cursor.execute("""
+        INSERT INTO ai_meal_analyses (
+            user_id, meal_date, meal_type, image_path, annotated_image_path,
+            reference_type, plate_detected, recognized_foods_json, confirmed_foods_json,
+            total_portion_grams, total_calories, total_protein, total_carbs, total_fat,
+            total_fiber, total_sugar, nutrition_sources_json, workflow_status_json, notes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        user_id,
+        meal_date,
+        meal_type,
+        image_path,
+        annotated_image_path,
+        reference_type or "auto",
+        1 if plate_detected else 0,
+        json.dumps(recognized_foods or []),
+        json.dumps(confirmed_names),
+        total_grams,
+        total_cal,
+        total_pro,
+        total_carb,
+        total_fat,
+        total_fiber,
+        total_sugar,
+        json.dumps(sources),
+        json.dumps(workflow_status or []),
+        notes or "",
+    ))
+    analysis_id = cursor.lastrowid
+
+    logged_ids = []
+    for idx, item in enumerate(items):
+        confirmed_name = item.get("confirmed_name") or item.get("name", "Food")
+        grams = item.get("portion_grams")
+        cal = item.get("calories")
+        pro = item.get("protein")
+        carb = item.get("carbs")
+        fat = item.get("fat")
+        fib = item.get("fiber")
+        sug = item.get("sugar")
+        source = item.get("nutrition_source") or "Unverified"
+
+        cursor.execute("""
+            INSERT INTO ai_meal_analysis_items (
+                analysis_id, region_index, recognized_name, recognition_confidence,
+                confirmed_name, category, diet_type, cooking_method, inferred_ingredients_json,
+                portion_grams, portion_confident, portion_note,
+                calories, protein, carbs, fat, fiber, sugar,
+                other_nutrients_json, missing_nutrients_json, nutrition_source, fdc_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            analysis_id,
+            int(item.get("region_index", idx)),
+            item.get("recognized_name") or confirmed_name,
+            float(item.get("recognition_confidence") or 0.0),
+            confirmed_name,
+            item.get("category") or "General",
+            item.get("diet_type") or "Unknown",
+            item.get("cooking_method") or "Unknown",
+            json.dumps(item.get("inferred_ingredients") or []),
+            float(grams) if grams is not None else None,
+            1 if item.get("portion_confident") else 0,
+            item.get("portion_note") or "",
+            float(cal) if cal is not None else None,
+            float(pro) if pro is not None else None,
+            float(carb) if carb is not None else None,
+            float(fat) if fat is not None else None,
+            float(fib) if fib is not None else None,
+            float(sug) if sug is not None else None,
+            json.dumps(item.get("other_nutrients") or {}),
+            json.dumps(item.get("missing_nutrients") or []),
+            source,
+            str(item.get("fdc_id") or ""),
+        ))
+
+        if also_log_to_diary and cal is not None:
+            unit_label = f"g (AI Verified)" if grams is not None else "serving"
+            qty_val = float(grams) if grams is not None else 1.0
+            cursor.execute("""
+                INSERT INTO meal_logs (
+                    user_id, meal_date, meal_type, food_name, quantity, unit,
+                    calories, protein, carbs, fat, image_path,
+                    analysis_id, nutrition_source, portion_grams, fiber, sugar
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                user_id,
+                meal_date,
+                meal_type,
+                confirmed_name,
+                qty_val,
+                unit_label,
+                round(float(cal), 1),
+                round(float(pro or 0.0), 1),
+                round(float(carb or 0.0), 1),
+                round(float(fat or 0.0), 1),
+                image_path,
+                analysis_id,
+                source,
+                float(grams) if grams is not None else None,
+                float(fib) if fib is not None else None,
+                float(sug) if sug is not None else None,
+            ))
+            logged_ids.append(cursor.lastrowid)
+
+    conn.commit()
+    conn.close()
+    return analysis_id, logged_ids
+
+
+def get_ai_meal_analyses(user_id=1, limit=30):
+    """Returns previous AI photo analyses for a user ordered newest first."""
+    init_db()
+    conn = get_db_connection()
+    rows = conn.execute(
+        "SELECT * FROM ai_meal_analyses WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+        (user_id, int(limit)),
+    ).fetchall()
+    conn.close()
+
+    results = []
+    for row in rows:
+        d = dict(row)
+        for jcol in ("recognized_foods_json", "confirmed_foods_json", "nutrition_sources_json", "workflow_status_json"):
+            try:
+                d[jcol.replace("_json", "")] = json.loads(d.get(jcol) or "[]")
+            except Exception:
+                d[jcol.replace("_json", "")] = []
+        results.append(d)
+    return results
+
+
+def get_ai_meal_analysis_by_id(analysis_id, user_id=None):
+    """Fetches a saved AI meal analysis header and all its analyzed food items."""
+    init_db()
+    conn = get_db_connection()
+    if user_id is not None:
+        row = conn.execute(
+            "SELECT * FROM ai_meal_analyses WHERE id = ? AND user_id = ?",
+            (analysis_id, user_id),
+        ).fetchone()
+    else:
+        row = conn.execute(
+            "SELECT * FROM ai_meal_analyses WHERE id = ?",
+            (analysis_id,),
+        ).fetchone()
+
+    if not row:
+        conn.close()
+        return None
+
+    analysis = dict(row)
+    for jcol in ("recognized_foods_json", "confirmed_foods_json", "nutrition_sources_json", "workflow_status_json"):
+        try:
+            analysis[jcol.replace("_json", "")] = json.loads(analysis.get(jcol) or "[]")
+        except Exception:
+            analysis[jcol.replace("_json", "")] = []
+
+    item_rows = conn.execute(
+        "SELECT * FROM ai_meal_analysis_items WHERE analysis_id = ? ORDER BY region_index ASC, id ASC",
+        (analysis_id,),
+    ).fetchall()
+    conn.close()
+
+    items = []
+    for ir in item_rows:
+        item = dict(ir)
+        for jcol, default in (("inferred_ingredients_json", []), ("other_nutrients_json", {}), ("missing_nutrients_json", [])):
+            try:
+                item[jcol.replace("_json", "")] = json.loads(item.get(jcol) or json.dumps(default))
+            except Exception:
+                item[jcol.replace("_json", "")] = default
+        items.append(item)
+
+    analysis["items"] = items
+    return analysis
+
+
+def get_water_intake(date_str, user_id=1):
+    """Returns real SQLite hydration totals for a user and date (never fake numbers)."""
+    init_db()
+    conn = get_db_connection()
+    row = conn.execute(
+        "SELECT glasses, amount_ml, target_glasses FROM water_logs WHERE user_id = ? AND log_date = ?",
+        (user_id, date_str),
+    ).fetchone()
+    conn.close()
+    if not row:
+        return {"date": date_str, "glasses": 0, "amount_ml": 0, "target_glasses": 8, "pct": 0}
+    target = max(1, int(row["target_glasses"] or 8))
+    glasses = max(0, int(row["glasses"] or 0))
+    amount_ml = max(0, int(row["amount_ml"] or 0))
+    pct = min(100, round((glasses / target) * 100))
+    return {
+        "date": date_str,
+        "glasses": glasses,
+        "amount_ml": amount_ml,
+        "target_glasses": target,
+        "pct": pct,
+    }
+
+
+def update_water_intake(date_str, user_id=1, delta_glasses=0, set_glasses=None, glass_ml=250):
+    """Persists real hydration progress in SQLite for the logged-in user and date."""
+    init_db()
+    conn = get_db_connection()
+    row = conn.execute(
+        "SELECT glasses, amount_ml, target_glasses FROM water_logs WHERE user_id = ? AND log_date = ?",
+        (user_id, date_str),
+    ).fetchone()
+    curr_glasses = int(row["glasses"]) if row else 0
+    curr_target = int(row["target_glasses"]) if row else 8
+
+    if set_glasses is not None:
+        new_glasses = max(0, min(30, int(set_glasses)))
+    else:
+        new_glasses = max(0, min(30, curr_glasses + int(delta_glasses)))
+    new_ml = new_glasses * int(glass_ml)
+
+    conn.execute(
+        """
+        INSERT INTO water_logs (user_id, log_date, glasses, amount_ml, target_glasses, updated_at)
+        VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(user_id, log_date) DO UPDATE SET
+            glasses = excluded.glasses,
+            amount_ml = excluded.amount_ml,
+            updated_at = CURRENT_TIMESTAMP
+        """,
+        (user_id, date_str, new_glasses, new_ml, curr_target),
+    )
+    conn.commit()
+    conn.close()
+    return get_water_intake(date_str, user_id=user_id)

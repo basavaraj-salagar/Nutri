@@ -11,24 +11,24 @@
     </div>
 
     <!-- Quick Diary Tracker Widget -->
-    <div class="card" style="padding: 0.75rem 1.25rem; margin-bottom: 0; min-width: 280px; background: #ffffff; border: 1.5px solid var(--border);">
-        <div style="font-size: 0.8rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.25rem;">
+    <div class="card" style="padding: 0.85rem 1.25rem; margin-bottom: 0; max-width: 100%; border: 1.5px solid var(--border);">
+        <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.25rem;">
             Today's Diary Status ({{ today_date }})
         </div>
-        <div style="display: flex; gap: 1rem; align-items: baseline;">
+        <div style="display: flex; gap: 1rem; align-items: center; justify-content: space-between;">
             <div>
-                <span id="header_cal_display" style="font-size: 1.35rem; font-weight: 700; color: var(--primary-dark);">{{ daily_summary.total_calories|round|int }}</span>
+                <span id="header_cal_display" data-live-calories="1" style="font-size: 1.38rem; font-weight: 800; color: var(--primary);">{{ daily_summary.total_calories|round|int }}</span>
                 <span style="font-size: 0.85rem; color: var(--text-muted);">/ {{ daily_summary.target_calories|round|int }} kcal</span>
             </div>
-            <a href="{{ url_for('summary_view') }}" class="btn-outline" style="padding: 0.3rem 0.65rem; font-size: 0.8rem; border-radius: 6px; text-decoration: none;">
-                📊 View History
+            <a href="{{ url_for('summary_view') }}" class="btn btn-outline" style="padding: 0.35rem 0.7rem; font-size: 0.8rem; border-radius: 8px; text-decoration: none;">
+                📊 View Diary
             </a>
         </div>
     </div>
 </div>
 
-<!-- Floating Toast Notification Container -->
-<div id="snack_toast" class="toast-container" style="display: none;">
+<!-- Floating Snack Toast Notification Container -->
+<div id="snack_toast" class="snack-toast-container" style="display: none;">
     <div class="toast-content">
         <span class="toast-icon">✅</span>
         <div class="toast-text">
@@ -40,7 +40,7 @@
 </div>
 
 <!-- Filter & Search Controls Bar -->
-<div class="card" style="margin-bottom: 1.5rem; background: #ffffff;">
+<div class="card" style="margin-bottom: 1.5rem;">
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
         
         <!-- Category Switching Tabs -->
@@ -57,7 +57,7 @@
         </div>
 
         <!-- Search Bar -->
-        <div style="display: flex; gap: 0.5rem; flex: 1; max-width: 360px;">
+        <div style="display: flex; gap: 0.5rem; flex: 1 1 240px; max-width: 380px; min-width: 0;">
             <div style="position: relative; width: 100%;">
                 <input type="text" id="snack_search" class="form-control" placeholder="Search snacks (e.g. samosa, momos, eggs)..." oninput="handleSearch()" style="padding-left: 2.2rem; padding-right: 2rem;">
                 <span style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.95rem;">🔍</span>
@@ -92,7 +92,7 @@
 
         <!-- Card Image Container -->
         <div class="snack-image-wrap">
-            <img src="{{ snack.image_url or url_for('static', filename='images/snacks/' + snack.name|lower|replace(' ', '_') + '.svg') }}" 
+            <img src="{{ snack.image_url or url_for('static', filename='images/snacks/samosa.svg') }}" 
                  alt="{{ snack.name }}" 
                  class="snack-img"
                  loading="lazy"
@@ -140,25 +140,70 @@
                 </div>
             </div>
 
-            <!-- Action Area: Portion + Add to Meals Form -->
+            <!-- Action Area: Portion + Add + Details -->
             <div class="snack-action-row">
                 <div class="qty-control">
-                    <button type="button" class="qty-btn" onclick="adjustQty({{ snack.id }}, -1)">-</button>
+                    <button type="button" class="qty-btn" onclick="adjustQty({{ snack.id }}, -1)" aria-label="Decrease quantity">-</button>
                     <input type="number" id="qty_{{ snack.id }}" class="qty-field" value="1" min="1" max="10" readonly>
-                    <button type="button" class="qty-btn" onclick="adjustQty({{ snack.id }}, 1)">+</button>
+                    <button type="button" class="qty-btn" onclick="adjustQty({{ snack.id }}, 1)" aria-label="Increase quantity">+</button>
                 </div>
 
                 <button type="button" 
                         class="btn btn-add-meal {% if snack.diet_type == 'vegetarian' %}btn-veg-add{% else %}btn-nonveg-add{% endif %}" 
-                        id="btn_add_{{ snack.id }}" 
-                        onclick="addToMeals({{ snack.id }}, '{{ snack.name }}')">
+                        id="btn_add_{{ snack.id }}"
+                        data-snack-name="{{ snack.name }}"
+                        onclick="addToMeals({{ snack.id }}, this.dataset.snackName)">
                     <span class="btn-icon">➕</span>
-                    <span class="btn-text">Add to My Meals</span>
+                    <span class="btn-text">Add Meal</span>
+                </button>
+                <button type="button"
+                        class="btn btn-outline"
+                        style="padding: 0.45rem 0.58rem; font-size: 0.78rem; border-radius: 8px;"
+                        title="Nutrition Details"
+                        data-name="{{ snack.name }}"
+                        data-serving="{{ snack.serving_size }} {{ snack.serving_unit }}"
+                        data-diet="{{ snack.diet_type }}"
+                        data-cal="{{ snack.calories|round|int }}"
+                        data-pro="{{ snack.protein }}"
+                        data-carb="{{ snack.carbs }}"
+                        data-fat="{{ snack.fat }}"
+                        data-fiber="{{ snack.fiber if snack.fiber is not none else 'N/A' }}"
+                        onclick="openSnackDetails(this)">
+                    Info
                 </button>
             </div>
         </div>
     </div>
     {% endfor %}
+</div>
+
+<!-- Snack Nutrition Details Modal -->
+<div id="snack_details_modal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 2000; align-items: center; justify-content: center; padding: 1rem;" onclick="if(event.target===this) closeSnackDetails();">
+    <div class="card" style="max-width: 420px; width: 100%; margin: 0; border-top: 4px solid var(--primary); position: relative;">
+        <button type="button" onclick="closeSnackDetails()" aria-label="Close details" style="position: absolute; top: 0.85rem; right: 0.9rem; background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        <span id="modal_snack_diet" class="badge" style="margin-bottom: 0.4rem;"></span>
+        <h3 id="modal_snack_name" style="font-size: 1.25rem; color: var(--primary-dark); font-weight: 800; margin-bottom: 0.2rem;"></h3>
+        <p id="modal_snack_serving" style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem;"></p>
+        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; margin-bottom: 0.9rem;">
+            <div style="background: var(--secondary-light); padding: 0.6rem; border-radius: 10px;">
+                <small style="color: var(--text-muted); display: block;">Calories (Est.)</small>
+                <strong id="modal_snack_cal" style="font-size: 1.05rem; color: var(--primary);"></strong>
+            </div>
+            <div style="background: var(--secondary-light); padding: 0.6rem; border-radius: 10px;">
+                <small style="color: var(--text-muted); display: block;">Protein</small>
+                <strong id="modal_snack_pro" style="font-size: 1.05rem; color: var(--secondary);"></strong>
+            </div>
+            <div style="background: var(--secondary-light); padding: 0.6rem; border-radius: 10px;">
+                <small style="color: var(--text-muted); display: block;">Carbohydrates</small>
+                <strong id="modal_snack_carb" style="font-size: 1.05rem; color: #2563eb;"></strong>
+            </div>
+            <div style="background: var(--secondary-light); padding: 0.6rem; border-radius: 10px;">
+                <small style="color: var(--text-muted); display: block;">Fat / Fiber</small>
+                <strong id="modal_snack_fat" style="font-size: 0.95rem; color: #7c3aed;"></strong>
+            </div>
+        </div>
+        <p style="font-size: 0.78rem; color: var(--text-muted); margin: 0;">Values are catalog estimates per standard serving and may vary by recipe and oil used.</p>
+    </div>
 </div>
 
 <!-- Empty Search / Filter State -->
@@ -321,8 +366,8 @@ function addToMeals(foodId, foodName) {
             document.getElementById('header_cal_display').innerText = Math.round(data.summary.total_calories);
         }
 
-        // Show floating toast
-        showToast(foodName, quantity, data.calories);
+        // Show floating snack toast (namespaced so global showToast stays intact)
+        showSnackToast(foodName, quantity, data.calories);
     })
     .catch(err => {
         console.error(err);
@@ -332,8 +377,28 @@ function addToMeals(foodId, foodName) {
     });
 }
 
-// Toast notification helper
-function showToast(name, qty, cals) {
+function openSnackDetails(btnEl) {
+    const d = btnEl.dataset;
+    const modal = document.getElementById('snack_details_modal');
+    if (!modal) return;
+    document.getElementById('modal_snack_name').textContent = d.name;
+    document.getElementById('modal_snack_serving').textContent = 'Serving: ' + d.serving;
+    document.getElementById('modal_snack_diet').textContent = d.diet === 'vegetarian' ? '🌱 Vegetarian' : '🍗 Non-Vegetarian';
+    document.getElementById('modal_snack_diet').className = d.diet === 'vegetarian' ? 'badge badge-veg' : 'badge badge-nonveg';
+    document.getElementById('modal_snack_cal').textContent = d.cal + ' kcal';
+    document.getElementById('modal_snack_pro').textContent = d.pro + 'g';
+    document.getElementById('modal_snack_carb').textContent = d.carb + 'g';
+    document.getElementById('modal_snack_fat').textContent = `${d.fat}g Fat • ${d.fiber}${d.fiber !== 'N/A' ? 'g' : ''} Fiber`;
+    modal.style.display = 'flex';
+}
+
+function closeSnackDetails() {
+    const modal = document.getElementById('snack_details_modal');
+    if (modal) modal.style.display = 'none';
+}
+
+// Toast notification helper for snack diary logging
+function showSnackToast(name, qty, cals) {
     const toast = document.getElementById('snack_toast');
     document.getElementById('toast_title').innerText = `Added to Today's Diary!`;
     document.getElementById('toast_msg').innerText = `${qty}x ${name} (${cals} kcal) saved under Snacks.`;
@@ -341,11 +406,10 @@ function showToast(name, qty, cals) {
     toast.style.display = 'block';
     toast.classList.add('toast-show');
 
-    // Auto-hide after 4 seconds
     setTimeout(() => {
         toast.classList.remove('toast-show');
         setTimeout(() => { toast.style.display = 'none'; }, 400);
-    }, 4000);
+    }, 3800);
 }
 </script>
 {% endblock %}

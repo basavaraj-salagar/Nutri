@@ -4,16 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}NutriTrack{% endblock %} - Eat Smart. Track Better. Live Healthy.</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥗</text></svg>">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='20261212b') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <!-- Chart.js CDN for Nutrition Analytics -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Lucide Icons CDN -->
     <script src="https://unpkg.com/lucide@latest"></script>
     <script>
-        // Synchronous dark theme detection from localStorage
         (function() {
             try {
                 const saved = localStorage.getItem('nutritrack_theme');
@@ -29,7 +29,10 @@
     <!-- Toast Notification Container -->
     <div id="toast_container" class="toast-container"></div>
 
-    <!-- Top Navigation Header -->
+    {% set is_public_shell = active_page in ['landing', 'login', 'register', 'forgot_password'] %}
+
+    {% if is_public_shell %}
+    <!-- Top Header for Public Landing & Auth Pages -->
     <header class="navbar">
         <div class="nav-container" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
             <a href="{{ url_for('dashboard_view' if is_logged_in else 'landing_view') }}" class="brand-logo" title="NutriTrack AI System">
@@ -42,143 +45,367 @@
                 </div>
             </a>
 
-            <nav class="nav-links" style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                {% if is_logged_in %}
-                    <a href="{{ url_for('dashboard_view') }}" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}">
-                        📊 Dashboard
-                    </a>
-                    <a href="{{ url_for('upload_view') }}" class="nav-link {% if active_page == 'upload' %}active{% endif %}">
-                        📸 Meal AI
-                    </a>
-                    <a href="{{ url_for('meal_ideas_view') }}" class="nav-link {% if active_page == 'meal_ideas' %}active{% endif %}">
-                        🥘 Meal Ideas
-                    </a>
-                    <a href="{{ url_for('history_view') }}" class="nav-link {% if active_page == 'history' %}active{% endif %}">
-                        📜 History
-                    </a>
-                    <a href="{{ url_for('analytics_view') }}" class="nav-link {% if active_page == 'analytics' %}active{% endif %}">
-                        📈 Analytics
-                    </a>
-                    <a href="{{ url_for('database_view') }}" class="nav-link {% if active_page == 'database' %}active{% endif %}">
-                        🍎 Database
-                    </a>
-                    <a href="{{ url_for('meals_view') }}" class="nav-link {% if active_page == 'meals' %}active{% endif %}">
-                        🍽️ Meals
-                    </a>
-                    <a href="{{ url_for('delivery_view') }}" class="nav-link {% if active_page == 'delivery' %}active{% endif %}" style="background: var(--secondary-light); color: var(--primary); font-weight: 600; border-radius: 8px;">
-                        🛵 Delivery <span id="nav_cart_badge" style="background: var(--secondary); color: #fff; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.75rem; margin-left: 0.25rem;">0</span>
-                    </a>
-                {% else %}
-                    <a href="{{ url_for('landing_view') }}" class="nav-link {% if active_page == 'landing' %}active{% endif %}">
-                        🌟 Home
-                    </a>
-                    <a href="{{ url_for('upload_view') }}" class="nav-link {% if active_page == 'upload' %}active{% endif %}">
-                        📸 Meal AI
-                    </a>
-                    <a href="{{ url_for('meal_ideas_view') }}" class="nav-link {% if active_page == 'meal_ideas' %}active{% endif %}">
-                        🥘 Meal Ideas
-                    </a>
-                    <a href="{{ url_for('database_view') }}" class="nav-link {% if active_page == 'database' %}active{% endif %}">
-                        🍎 Database
-                    </a>
-                    <a href="{{ url_for('about_view') }}" class="nav-link {% if active_page == 'about' %}active{% endif %}">
-                        ℹ️ About
-                    </a>
-                {% endif %}
+            <nav class="nav-links" style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+                <a href="{{ url_for('landing_view') }}" class="nav-link {% if active_page == 'landing' %}active{% endif %}">Home</a>
+                <a href="{{ url_for('dashboard_view') }}" class="nav-link">Dashboard</a>
+                <a href="{{ url_for('upload_view') }}" class="nav-link">Quick Meal Entry</a>
+                <a href="{{ url_for('database_view') }}" class="nav-link">Food Database</a>
+                <a href="{{ url_for('about_view') }}" class="nav-link">About</a>
             </nav>
 
-            <!-- User Auth & Theme Toggle Controls -->
             <div style="display: flex; align-items: center; gap: 0.5rem;">
                 <button type="button" class="theme-toggle-btn" id="theme_toggle_btn" onclick="toggleTheme()" title="Toggle Dark/Light Mode">
                     <span id="theme_icon">🌙</span>
                 </button>
-
                 {% if is_logged_in %}
-                    <a href="{{ url_for('profile_view') }}" class="user-nav-pill" title="User Profile & Goals">
-                        <span>👤</span>
-                        <span>{{ current_user.name }}</span>
-                    </a>
-                    <a href="{{ url_for('settings_view') }}" class="btn btn-outline" style="padding: 0.4rem 0.65rem; border-radius: 8px;" title="Settings">
-                        ⚙️
-                    </a>
-                    <a href="{{ url_for('logout_view') }}" class="btn btn-outline" style="padding: 0.4rem 0.75rem; font-size: 0.82rem; border-radius: 8px; color: var(--danger); border-color: #fca5a5;">
-                        Logout
-                    </a>
+                    <a href="{{ url_for('dashboard_view') }}" class="btn btn-primary" style="padding: 0.45rem 0.95rem; font-size: 0.85rem;">Open Dashboard</a>
                 {% else %}
-                    <a href="{{ url_for('login_view') }}" class="btn btn-outline" style="padding: 0.4rem 0.85rem; font-size: 0.85rem;">
-                        Log In
-                    </a>
-                    <a href="{{ url_for('demo_login_view') }}" class="btn btn-secondary" style="padding: 0.4rem 0.85rem; font-size: 0.85rem;" title="1-Click Demo Login">
-                        ⚡ Demo
-                    </a>
-                    <a href="{{ url_for('register_view') }}" class="btn btn-primary" style="padding: 0.4rem 0.95rem; font-size: 0.85rem; font-weight: 700;">
-                        Get Started
-                    </a>
+                    <a href="{{ url_for('login_view') }}" class="btn btn-outline" style="padding: 0.42rem 0.85rem; font-size: 0.85rem;">Log In</a>
+                    <a href="{{ url_for('register_view') }}" class="btn btn-primary" style="padding: 0.42rem 0.95rem; font-size: 0.85rem; font-weight: 700;">Get Started</a>
                 {% endif %}
             </div>
         </div>
     </header>
-
-    <!-- Main Content Container -->
     <main class="main-content">
-        <!-- Flash Messages -->
-        {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-        <div class="flash-container">
-            {% for category, message in messages %}
-            <div class="flash-alert flash-{{ category }}">
-                <span>{{ message }}</span>
-                <button class="flash-close" onclick="this.parentElement.remove();">&times;</button>
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
-        {% endwith %}
+    {% else %}
+    <!-- Modern SaaS Workspace Shell: Fixed Collapsible Sidebar + Topbar -->
+    <div class="app-shell" id="app_shell">
+        <script>
+            (function() {
+                try {
+                    if (window.innerWidth > 1024 && localStorage.getItem('nutritrack_sidebar_collapsed') === '1') {
+                        document.getElementById('app_shell')?.classList.add('sidebar-collapsed');
+                    }
+                } catch(e) {}
+            })();
+        </script>
+        <div class="sidebar-backdrop" id="sidebar_backdrop" onclick="closeMobileSidebar()"></div>
 
-        {% block content %}{% endblock %}
+        <aside class="app-sidebar" id="app_sidebar" aria-label="Main Sidebar Navigation">
+            <div>
+                <div class="sidebar-top-row">
+                    <a href="{{ url_for('dashboard_view') }}" class="sidebar-brand" title="NutriTrack AI Nutrition Platform">
+                        <div class="sidebar-brand-icon">
+                            <i data-lucide="leaf" style="width: 19px; height: 19px; color: #ffffff;"></i>
+                        </div>
+                        <div class="sidebar-brand-text">
+                            <span class="sidebar-brand-title">NutriTrack</span>
+                            <span class="sidebar-brand-sub">AI Nutrition SaaS</span>
+                        </div>
+                    </a>
+                    <button type="button" class="sidebar-collapse-btn" id="sidebar_collapse_btn" onclick="toggleSidebarCollapse()" title="Collapse / Expand Sidebar" aria-label="Toggle Sidebar">
+                        <i data-lucide="panel-left-close" style="width: 16px; height: 16px;"></i>
+                    </button>
+                </div>
+
+                <div class="sidebar-section-label">Navigation</div>
+                <nav class="sidebar-nav-group">
+                    <a href="{{ url_for('dashboard_view') }}" class="sidebar-link {% if active_page == 'dashboard' %}active{% endif %}" title="Dashboard">
+                        <i data-lucide="layout-dashboard"></i>
+                        <span>Dashboard</span>
+                    </a>
+                    <a href="{{ url_for('upload_view') }}" class="sidebar-link {% if active_page in ('upload', 'review', 'analysis') %}active{% endif %}" title="Quick Meal Entry">
+                        <i data-lucide="plus-circle"></i>
+                        <span>Quick Meal Entry</span>
+                    </a>
+                    <a href="{{ url_for('meals_view') }}" class="sidebar-link {% if active_page == 'meals' %}active{% endif %}" title="My Meals">
+                        <i data-lucide="utensils"></i>
+                        <span>My Meals</span>
+                    </a>
+                    <a href="{{ url_for('meal_ideas_view') }}" class="sidebar-link {% if active_page in ('meal_ideas', 'saved_recipes') %}active{% endif %}" title="Meal Planner">
+                        <i data-lucide="calendar-check-2"></i>
+                        <span>Meal Planner</span>
+                    </a>
+                    <a href="{{ url_for('analytics_view') }}" class="sidebar-link {% if active_page == 'analytics' %}active{% endif %}" title="Nutrition Reports">
+                        <i data-lucide="bar-chart-3"></i>
+                        <span>Nutrition Reports</span>
+                    </a>
+                    <a href="{{ url_for('history_view') }}" class="sidebar-link {% if active_page in ('history', 'meal_details', 'summary') %}active{% endif %}" title="Meal History">
+                        <i data-lucide="history"></i>
+                        <span>Meal History</span>
+                    </a>
+                    <button type="button" class="sidebar-link" style="background: none; border: none; width: 100%; text-align: left; cursor: pointer; font-family: inherit;" onclick="openJakeFromNav()" title="Jake AI Assistant">
+                        <i data-lucide="bot"></i>
+                        <span>Jake AI Assistant</span>
+                    </button>
+                </nav>
+
+                <div class="sidebar-section-label" style="margin-top: 0.65rem;">Catalog &amp; Pantry</div>
+                <nav class="sidebar-nav-group">
+                    <a href="{{ url_for('snacks_view') }}" class="sidebar-link {% if active_page == 'snacks' %}active{% endif %}" title="Snacks Menu">
+                        <i data-lucide="cookie"></i>
+                        <span>Snacks</span>
+                    </a>
+                    <a href="{{ url_for('database_view') }}" class="sidebar-link {% if active_page == 'database' %}active{% endif %}" title="Food Database">
+                        <i data-lucide="database"></i>
+                        <span>Food Database</span>
+                    </a>
+                    <a href="{{ url_for('delivery_view') }}" class="sidebar-link {% if active_page in ('delivery', 'orders') %}active{% endif %}" title="Delivery">
+                        <i data-lucide="bike"></i>
+                        <span>Delivery <span id="nav_cart_badge" style="background: #16a34a; color: #fff; padding: 0.08rem 0.45rem; border-radius: 999px; font-size: 0.72rem; margin-left: 0.25rem;">0</span></span>
+                    </a>
+                </nav>
+            </div>
+
+            <div class="sidebar-footer">
+                <div class="sidebar-section-label" style="padding-top: 0;">Account</div>
+                <a href="{{ url_for('profile_view') }}" class="sidebar-link {% if active_page == 'profile' %}active{% endif %}" title="Profile">
+                    <i data-lucide="user-circle"></i>
+                    <span>Profile</span>
+                </a>
+                <a href="{{ url_for('settings_view') }}" class="sidebar-link {% if active_page == 'settings' %}active{% endif %}" title="Settings">
+                    <i data-lucide="settings"></i>
+                    <span>Settings</span>
+                </a>
+                {% if is_logged_in %}
+                <a href="{{ url_for('logout_view') }}" class="sidebar-link logout-link" title="Logout">
+                    <i data-lucide="log-out"></i>
+                    <span>Logout</span>
+                </a>
+                {% else %}
+                <a href="{{ url_for('login_view') }}" class="sidebar-link" title="Log In">
+                    <i data-lucide="log-in"></i>
+                    <span>Log In</span>
+                </a>
+                <a href="{{ url_for('logout_view') }}" class="sidebar-link logout-link" title="Logout">
+                    <i data-lucide="log-out"></i>
+                    <span>Logout</span>
+                </a>
+                {% endif %}
+            </div>
+        </aside>
+
+        <div class="app-main">
+            <header class="app-topbar">
+                <div class="topbar-left">
+                    <button type="button" class="mobile-menu-btn" onclick="openMobileSidebar()" aria-label="Open menu">
+                        <i data-lucide="menu" style="width: 20px; height: 20px;"></i>
+                    </button>
+                    <div>
+                        <div class="topbar-welcome">
+                            Welcome{% if current_user %}, {{ current_user.name }}{% endif %}
+                        </div>
+                        <div class="topbar-date">{{ today_display }}</div>
+                    </div>
+                </div>
+
+                <div class="topbar-actions">
+                    <a href="{{ url_for('upload_view') }}" class="btn btn-primary" style="padding: 0.42rem 0.85rem; font-size: 0.82rem; border-radius: 10px; display: inline-flex; align-items: center; gap: 0.35rem;">
+                        <i data-lucide="camera" style="width: 15px; height: 15px;"></i>
+                        <span class="hide-sm">Scan Food</span>
+                    </a>
+                    <button type="button" class="icon-pill-btn" id="theme_toggle_btn" onclick="toggleTheme()" title="Toggle Dark/Light Mode">
+                        <span id="theme_icon">🌙</span>
+                    </button>
+                    <a href="{{ url_for('profile_view') }}" class="avatar-pill" title="Profile & Daily Targets">
+                        <span class="avatar-circle">
+                            {{ (current_user.name[0] if current_user and current_user.name else 'N')|upper }}
+                        </span>
+                        <span class="hide-sm">{{ current_user.name if current_user else 'Profile' }}</span>
+                    </a>
+                    <a href="{{ url_for('logout_view') }}" class="btn btn-outline" id="topbar_logout_btn" style="padding: 0.36rem 0.68rem; font-size: 0.8rem; border-radius: 10px; color: var(--danger); border-color: #fecaca; background: #fff5f5; display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 700; text-decoration: none; white-space: nowrap;" title="Logout">
+                        <i data-lucide="log-out" style="width: 14px; height: 14px;"></i>
+                        <span>Logout</span>
+                    </a>
+                </div>
+            </header>
+
+            <main class="app-content">
+    {% endif %}
+
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                <div class="flash-container">
+                    {% for category, message in messages %}
+                    <div class="flash-alert flash-{{ category }}">
+                        <span>{{ message }}</span>
+                        <button class="flash-close" onclick="this.parentElement.remove();">&times;</button>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% endwith %}
+
+                {% block content %}{% endblock %}
+
+    {% if not is_public_shell %}
+            </main>
+
+            <footer class="footer" style="margin-top: auto;">
+                <div class="footer-container" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+                    <div>
+                        <p><strong>NutriTrack</strong> &bull; AI Food Recognition &amp; Nutrition Analytics</p>
+                        <p class="footer-sub">Nutrition values and daily targets are dietary estimates, not medical advice.</p>
+                    </div>
+                    <div style="display: flex; gap: 1rem; font-size: 0.84rem;">
+                        <a href="{{ url_for('about_view') }}" style="color: var(--primary); text-decoration: none; font-weight: 600;">About</a>
+                        <a href="{{ url_for('summary_view') }}" style="color: var(--primary); text-decoration: none; font-weight: 600;">Daily Summary</a>
+                        <a href="{{ url_for('database_view') }}" style="color: var(--primary); text-decoration: none; font-weight: 600;">Database</a>
+                        <a href="{{ url_for('settings_view') }}" style="color: var(--primary); text-decoration: none; font-weight: 600;">Settings</a>
+                    </div>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Compact Mobile Bottom Navigation Bar (<= 768px) -->
+    <nav class="mobile-bottom-nav" aria-label="Mobile Quick Navigation">
+        <a href="{{ url_for('dashboard_view') }}" class="mobile-bottom-item {% if active_page == 'dashboard' %}active{% endif %}">
+            <i data-lucide="layout-dashboard"></i>
+            <span>Home</span>
+        </a>
+        <a href="{{ url_for('upload_view') }}" class="mobile-bottom-item {% if active_page in ('upload', 'review', 'analysis') %}active{% endif %}">
+            <i data-lucide="scan-line"></i>
+            <span>Scanner</span>
+        </a>
+        <a href="{{ url_for('meals_view') }}" class="mobile-bottom-item {% if active_page == 'meals' %}active{% endif %}">
+            <i data-lucide="utensils"></i>
+            <span>Meals</span>
+        </a>
+        <a href="{{ url_for('analytics_view') }}" class="mobile-bottom-item {% if active_page == 'analytics' %}active{% endif %}">
+            <i data-lucide="bar-chart-3"></i>
+            <span>Reports</span>
+        </a>
+        <button type="button" class="mobile-bottom-item" onclick="toggleJakeWindow()">
+            <i data-lucide="bot"></i>
+            <span>Jake AI</span>
+        </button>
+    </nav>
+    {% else %}
     </main>
 
-    <!-- Floating Delivery Cart Shortcut -->
-    <a href="{{ url_for('delivery_view') }}" class="floating-cart-btn" id="floating_cart_btn" title="View Delivery Cart">
+    <!-- Footer for public / auth pages -->
+    <footer class="footer">
+        <div class="footer-container" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+            <div>
+                <p><strong>NutriTrack</strong> &bull; AI-Based Nutrition Tracking &amp; Food Recognition</p>
+                <p class="footer-sub">Eat Smart. Track Better. Live Healthy.</p>
+            </div>
+            <div style="display: flex; gap: 1rem; font-size: 0.85rem;">
+                <a href="{{ url_for('about_view') }}" style="color: var(--primary); text-decoration: none; font-weight: 600;">About</a>
+                <a href="{{ url_for('database_view') }}" style="color: var(--primary); text-decoration: none; font-weight: 600;">Database</a>
+            </div>
+        </div>
+    </footer>
+    {% endif %}
+
+    <!-- Floating Delivery Cart Shortcut (shown only when cart has items) -->
+    <a href="{{ url_for('delivery_view') }}" class="floating-cart-btn" id="floating_cart_btn" title="View Delivery Cart" style="display: none;">
         <span>🛵</span>
         <span>Delivery Cart</span>
         <span class="floating-cart-badge" id="floating_cart_badge">0</span>
     </a>
 
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="footer-container" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-            <div>
-                <p><strong>NutriTrack</strong> &bull; AI-Based Nutrition Tracking and Meal Ideas</p>
-                <p class="footer-sub">Tagline: <em>Eat Smart. Track Better. Live Healthy.</em> &bull; Architecture v2.0</p>
+    <!-- ====================================================================== -->
+    <!-- Jake AI Nutrition Assistant (Single Button + Single Chat Window)       -->
+    <!-- ====================================================================== -->
+    <button type="button" class="jake-fab" id="jake_fab" onclick="toggleJakeWindow()" aria-label="Open Jake AI Assistant">
+        <span>🤖</span>
+        <span>Ask Jake AI</span>
+    </button>
+
+    <div class="jake-window" id="jake_chat_window" role="dialog" aria-label="Jake AI Nutrition Assistant">
+        <div class="jake-header">
+            <div style="display: flex; align-items: center; gap: 0.6rem;">
+                <div style="width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; font-size: 1.15rem;">🤖</div>
+                <div>
+                    <strong style="font-size: 0.94rem; display: block; line-height: 1.15;">Jake &bull; AI Nutrition Assistant</strong>
+                    <span style="font-size: 0.7rem; color: #dcfce7; white-space: nowrap;">
+                        {% if jake_llm_configured %}Gemini AI + DB{% else %}Live DB{% endif %} &bull; EN / ಕನ್ನಡ
+                    </span>
+                </div>
             </div>
-            <div style="display: flex; gap: 1rem; font-size: 0.85rem;">
-                <a href="{{ url_for('about_view') }}" style="color: var(--primary); text-decoration: none; font-weight: 600;">About System</a>
-                <a href="{{ url_for('meal_ideas_view') }}" style="color: var(--primary); text-decoration: none; font-weight: 600;">Meal Ideas</a>
-                <a href="{{ url_for('database_view') }}" style="color: var(--primary); text-decoration: none; font-weight: 600;">Food Database</a>
-                <a href="{{ url_for('settings_view') }}" style="color: var(--primary); text-decoration: none; font-weight: 600;">Settings</a>
+            <div style="display: flex; align-items: center; gap: 0.3rem; flex-shrink: 0;">
+                <button type="button" id="jake_tts_btn" onclick="toggleJakeTts()" title="Toggle Jake Voice Output (Text-to-Speech)" aria-label="Toggle voice output" style="background: rgba(255,255,255,0.16); color: #ffffff; border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; padding: 0.2rem 0.42rem; font-size: 0.78rem; cursor: pointer;">🔇</button>
+                <select id="jake_lang_select" aria-label="Select Jake language" style="background: rgba(255,255,255,0.16); color: #ffffff; border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; padding: 0.2rem 0.35rem; font-size: 0.72rem; cursor: pointer;">
+                    <option value="en" style="color: #1e293b;">English</option>
+                    <option value="kn" style="color: #1e293b;">ಕನ್ನಡ</option>
+                </select>
+                <button type="button" id="jake_min_btn" onclick="minimizeJakeWindow()" title="Minimize Jake" aria-label="Minimize Jake AI" style="background: rgba(255,255,255,0.16); color: #fff; border: none; border-radius: 6px; width: 24px; height: 24px; font-size: 0.9rem; font-weight: 700; cursor: pointer; line-height: 1; display: inline-flex; align-items: center; justify-content: center;">&minus;</button>
+                <button type="button" id="jake_max_btn" onclick="toggleJakeMaximize()" title="Maximize / Restore Jake" aria-label="Maximize Jake AI" style="background: rgba(255,255,255,0.16); color: #fff; border: none; border-radius: 6px; width: 24px; height: 24px; font-size: 0.78rem; cursor: pointer; line-height: 1; display: inline-flex; align-items: center; justify-content: center;">&#x26F6;</button>
+                <button type="button" id="jake_close_btn" onclick="closeJakeWindow()" title="Close Jake" aria-label="Close Jake AI" style="background: rgba(255,255,255,0.16); color: #fff; border: none; border-radius: 6px; width: 24px; height: 24px; font-size: 1.05rem; cursor: pointer; line-height: 1; display: inline-flex; align-items: center; justify-content: center;">&times;</button>
             </div>
         </div>
-    </footer>
+
+        <div class="jake-messages" id="jake_messages">
+            <div class="jake-msg bot">
+                Hi! I'm <strong>Jake</strong> 👋 Ask me in <strong>English</strong> or <strong>ಕನ್ನಡ (Kannada)</strong> about your today's calories, protein progress, recent meals, or meal ideas!
+            </div>
+        </div>
+
+        <div id="jake_quick_chips" style="padding: 0.45rem 0.75rem; display: flex; gap: 0.35rem; flex-wrap: wrap; background: var(--card-bg); border-top: 1px solid var(--border);">
+            <button type="button" class="chip" style="font-size: 0.72rem;" onclick="sendJakeQuick(&quot;Today's calories?&quot;)">Today's calories?</button>
+            <button type="button" class="chip" style="font-size: 0.72rem;" onclick="sendJakeQuick('My protein progress?')">My protein progress?</button>
+            <button type="button" class="chip" style="font-size: 0.72rem;" onclick="sendJakeQuick('Suggest a meal.')">Suggest a meal.</button>
+            <button type="button" class="chip" style="font-size: 0.72rem;" onclick="sendJakeQuick('Show my recent meals.')">Show my recent meals.</button>
+            <button type="button" class="chip" style="font-size: 0.72rem;" onclick="sendJakeQuick('ಇಂದಿನ ಕ್ಯಾಲೊರಿ ಎಷ್ಟು?')">ಕನ್ನಡ</button>
+        </div>
+
+        <div id="jake_voice_status" class="jake-voice-status" role="status" aria-live="polite">
+            <span id="jake_voice_status_text"></span>
+            <button type="button" id="jake_voice_stop_btn" onclick="stopJakeVoice(true)" style="background: none; border: none; color: inherit; font-weight: 700; cursor: pointer; display: none; font-size: 0.74rem;">Stop</button>
+        </div>
+
+        <div style="padding: 0.65rem 0.75rem; border-top: 1px solid var(--border); background: var(--card-bg); display: flex; gap: 0.4rem; align-items: center;">
+            <button type="button" id="jake_voice_btn" class="btn btn-outline" style="padding: 0.45rem 0.55rem; border-radius: 10px;" onclick="startJakeVoice()" title="Voice Input (English / Kannada)" aria-label="Voice input">
+                🎙️
+            </button>
+            <input type="text" id="jake_input" class="form-control" placeholder="Ask Jake in English or ಕನ್ನಡ..." style="padding: 0.48rem 0.7rem; font-size: 0.84rem;" onkeydown="if(event.key==='Enter'){ event.preventDefault(); sendJakeMessage(); }">
+            <button type="button" id="jake_send_btn" class="btn btn-primary" style="padding: 0.48rem 0.85rem; font-size: 0.84rem;" onclick="sendJakeMessage()">
+                Send
+            </button>
+        </div>
+    </div>
 
     <!-- Global Client Scripts & Helpers -->
     <script>
-        // Initialize Lucide Icons if available
         if (typeof lucide !== 'undefined') {
             lucide.createIcons();
         }
 
-        // Dark Mode Toggle Logic
+        function openMobileSidebar() {
+            document.getElementById('app_sidebar')?.classList.add('open');
+            document.getElementById('sidebar_backdrop')?.classList.add('open');
+        }
+
+        function closeMobileSidebar() {
+            document.getElementById('app_sidebar')?.classList.remove('open');
+            document.getElementById('sidebar_backdrop')?.classList.remove('open');
+        }
+
+        function toggleSidebarCollapse() {
+            const shell = document.getElementById('app_shell');
+            if (!shell) return;
+            const collapsed = shell.classList.toggle('sidebar-collapsed');
+            try {
+                localStorage.setItem('nutritrack_sidebar_collapsed', collapsed ? '1' : '0');
+            } catch (e) {}
+            const btn = document.getElementById('sidebar_collapse_btn');
+            if (btn) {
+                btn.innerHTML = collapsed
+                    ? '<i data-lucide="panel-left-open" style="width: 16px; height: 16px;"></i>'
+                    : '<i data-lucide="panel-left-close" style="width: 16px; height: 16px;"></i>';
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+            }
+        }
+
+        function openJakeFromNav() {
+            closeMobileSidebar();
+            const win = document.getElementById('jake_chat_window');
+            if (win && !win.classList.contains('open')) {
+                toggleJakeWindow();
+            } else {
+                document.getElementById('jake_input')?.focus();
+            }
+        }
+
         function toggleTheme() {
             const current = document.documentElement.getAttribute('data-theme') || 'light';
             const next = current === 'dark' ? 'light' : 'dark';
             document.documentElement.setAttribute('data-theme', next);
             localStorage.setItem('nutritrack_theme', next);
-            
             const icon = document.getElementById('theme_icon');
             if (icon) icon.innerText = next === 'dark' ? '☀️' : '🌙';
-
-            // Sync with backend preferences if logged in
             fetch('/api/toggle-dark-mode', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -186,25 +413,18 @@
             }).catch(() => {});
         }
 
-        // Set initial icon on load
         document.addEventListener('DOMContentLoaded', function() {
             const current = document.documentElement.getAttribute('data-theme');
             const icon = document.getElementById('theme_icon');
             if (icon) icon.innerText = current === 'dark' ? '☀️' : '🌙';
         });
 
-        // Toast Notification System
         function showToast(message, type = 'success') {
             const container = document.getElementById('toast_container');
             if (!container) return;
             const toast = document.createElement('div');
             toast.className = `toast toast-${type}`;
-            const icons = {
-                success: '✅',
-                error: '❌',
-                warning: '⚠️',
-                info: 'ℹ️'
-            };
+            const icons = { success: '✅', error: '❌', warning: '⚠️', info: 'ℹ️' };
             toast.innerHTML = `
                 <span>${icons[type] || '🔔'} ${message}</span>
                 <button type="button" style="background: none; border: none; font-size: 1.1rem; cursor: pointer; color: var(--text-muted);" onclick="this.parentElement.remove()">&times;</button>
@@ -216,7 +436,6 @@
             }, 4000);
         }
 
-        // Global cart badge updater across all pages
         function syncGlobalCart() {
             try {
                 const raw = localStorage.getItem('nutritrack_delivery_cart');
@@ -224,12 +443,476 @@
                 const count = cart.reduce((sum, item) => sum + (item.quantity || 1), 0);
                 const navBadge = document.getElementById('nav_cart_badge');
                 const floatBadge = document.getElementById('floating_cart_badge');
+                const floatBtn = document.getElementById('floating_cart_btn');
                 if (navBadge) navBadge.innerText = count;
                 if (floatBadge) floatBadge.innerText = count;
+                if (floatBtn) floatBtn.style.display = count > 0 ? 'inline-flex' : 'none';
             } catch (e) { }
         }
         document.addEventListener('DOMContentLoaded', syncGlobalCart);
         window.addEventListener('storage', syncGlobalCart);
+
+        let jakeInFlight = false;
+        let jakeRecognition = null;
+        let jakeIsListening = false;
+        let jakeVoiceTimeoutId = null;
+        let jakeUserAbortedVoice = false;
+
+        function setJakeStatus(text, type = 'info', showStop = false) {
+            const bar = document.getElementById('jake_voice_status');
+            const label = document.getElementById('jake_voice_status_text');
+            const stopBtn = document.getElementById('jake_voice_stop_btn');
+            if (!bar || !label) return;
+            if (!text) {
+                bar.classList.remove('visible', 'warn');
+                label.textContent = '';
+                if (stopBtn) stopBtn.style.display = 'none';
+                return;
+            }
+            label.textContent = text;
+            bar.classList.toggle('warn', type === 'warn');
+            bar.classList.add('visible');
+            if (stopBtn) stopBtn.style.display = showStop ? 'inline' : 'none';
+        }
+
+        function setJakeBusyState(busy) {
+            jakeInFlight = busy;
+            const sendBtn = document.getElementById('jake_send_btn');
+            if (sendBtn) {
+                sendBtn.disabled = busy;
+                sendBtn.textContent = busy ? '...' : 'Send';
+            }
+        }
+
+        function toggleJakeWindow() {
+            const win = document.getElementById('jake_chat_window');
+            if (!win) return;
+            const isOpening = !win.classList.contains('open');
+            win.classList.toggle('open');
+            if (isOpening) {
+                document.getElementById('jake_input')?.focus();
+            } else {
+                stopJakeVoice(true);
+            }
+        }
+
+        function minimizeJakeWindow() {
+            const win = document.getElementById('jake_chat_window');
+            if (!win) return;
+            win.classList.remove('open');
+            win.classList.remove('maximized');
+            const maxBtn = document.getElementById('jake_max_btn');
+            if (maxBtn) maxBtn.innerHTML = '&#x26F6;';
+        }
+
+        function closeJakeWindow() {
+            minimizeJakeWindow();
+            stopJakeVoice(true);
+        }
+
+        function toggleJakeMaximize() {
+            const win = document.getElementById('jake_chat_window');
+            if (!win) return;
+            const isMax = win.classList.toggle('maximized');
+            const maxBtn = document.getElementById('jake_max_btn');
+            if (maxBtn) maxBtn.innerHTML = isMax ? '&#x2750;' : '&#x26F6;';
+        }
+
+        function renderJakeChips(suggestions) {
+            if (!suggestions || !suggestions.length) return;
+            const chips = document.getElementById('jake_quick_chips');
+            if (!chips) return;
+            chips.innerHTML = '';
+            suggestions.forEach(s => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'chip';
+                btn.style.fontSize = '0.72rem';
+                btn.textContent = s;
+                btn.addEventListener('click', () => sendJakeQuick(s));
+                chips.appendChild(btn);
+            });
+        }
+
+        function appendJakeMessage(text, sender, suggestions = [], options = {}) {
+            const box = document.getElementById('jake_messages');
+            if (!box) return null;
+            const msg = document.createElement('div');
+            msg.className = `jake-msg ${sender}${options.isError ? ' error' : ''}`;
+            msg.textContent = text;
+
+            if (options.retryText) {
+                const retryWrap = document.createElement('div');
+                const retryBtn = document.createElement('button');
+                retryBtn.type = 'button';
+                retryBtn.className = 'jake-retry-btn';
+                retryBtn.textContent = '↻ Retry';
+                retryBtn.addEventListener('click', () => {
+                    if (jakeInFlight) return;
+                    msg.remove();
+                    sendJakeMessage(options.retryText, { skipUserAppend: true, retryLang: options.retryLang });
+                });
+                retryWrap.appendChild(retryBtn);
+                msg.appendChild(retryWrap);
+            }
+
+            box.appendChild(msg);
+            renderJakeChips(suggestions);
+            box.scrollTop = box.scrollHeight;
+            return msg;
+        }
+
+        function appendJakeLoading() {
+            const box = document.getElementById('jake_messages');
+            if (!box) return null;
+            const msg = document.createElement('div');
+            msg.className = 'jake-msg bot loading';
+            msg.setAttribute('aria-label', 'Jake is typing');
+            msg.innerHTML = '<div class="jake-typing-dots"><span></span><span></span><span></span></div>';
+            box.appendChild(msg);
+            box.scrollTop = box.scrollHeight;
+            return msg;
+        }
+
+        function sendJakeQuick(text) {
+            if (jakeInFlight) return;
+            const input = document.getElementById('jake_input');
+            if (input) input.value = text;
+            sendJakeMessage();
+        }
+
+        async function sendJakeMessage(overrideText = null, options = {}) {
+            if (jakeInFlight) return;
+
+            const input = document.getElementById('jake_input');
+            const langSelect = document.getElementById('jake_lang_select');
+            const lang = options.retryLang || langSelect?.value || 'en';
+            const rawText = overrideText !== null ? overrideText : (input?.value || '');
+            const text = rawText.trim();
+
+            if (!text) {
+                setJakeStatus(
+                    lang === 'kn' ? 'ದಯವಿಟ್ಟು ಪ್ರಶ್ನೆಯನ್ನು ಟೈಪ್ ಮಾಡಿ ಅಥವಾ ಮಾತನಾಡಿ.' : 'Please type or speak a message first.',
+                    'warn'
+                );
+                input?.focus();
+                return;
+            }
+
+            setJakeStatus('');
+            if (!options.skipUserAppend) {
+                appendJakeMessage(text, 'user');
+                if (input && overrideText === null) input.value = '';
+            }
+
+            setJakeBusyState(true);
+            const loadingEl = appendJakeLoading();
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+            try {
+                const response = await fetch('/api/jake-chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({ message: text, lang: lang }),
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+
+                const contentType = response.headers.get('content-type') || '';
+                if (!contentType.includes('application/json')) {
+                    throw new Error(`Unexpected response type (${response.status})`);
+                }
+
+                const res = await response.json();
+                loadingEl?.remove();
+
+                if (!response.ok || res.success === false) {
+                    const errReply = res.reply || 'Jake is temporarily unavailable. Please check the connection and try again.';
+                    const canRetry = response.status >= 500 || res.error_code === 'ai_unavailable' || res.error_code === 'server_error';
+                    appendJakeMessage(
+                        errReply,
+                        'bot',
+                        res.suggestions || [],
+                        canRetry ? { isError: true, retryText: text, retryLang: lang } : { isError: true }
+                    );
+                    return;
+                }
+
+                const replyText = res.reply || 'Unable to respond right now.';
+                appendJakeMessage(
+                    replyText,
+                    'bot',
+                    res.suggestions || []
+                );
+                if (typeof res.today_calories === 'number') {
+                    const hdrCal = document.getElementById('header_cal_display');
+                    if (hdrCal) hdrCal.textContent = Math.round(res.today_calories);
+                    document.querySelectorAll('[data-live-calories]').forEach(el => {
+                        el.textContent = Math.round(res.today_calories);
+                    });
+                    document.dispatchEvent(new CustomEvent('nutritrack:summary-updated', { detail: res }));
+                }
+                speakJakeReply(replyText, lang);
+            } catch (err) {
+                clearTimeout(timeoutId);
+                loadingEl?.remove();
+                const isTimeout = err && err.name === 'AbortError';
+                const friendlyErr = isTimeout
+                    ? 'Jake is taking too long to respond. Please check the connection and try again.'
+                    : 'Jake is temporarily unavailable. Please check the connection and try again.';
+                appendJakeMessage(friendlyErr, 'bot', [], {
+                    isError: true,
+                    retryText: text,
+                    retryLang: lang
+                });
+            } finally {
+                setJakeBusyState(false);
+                input?.focus();
+            }
+        }
+
+        function resetJakeVoiceUI() {
+            jakeIsListening = false;
+            if (jakeVoiceTimeoutId) {
+                clearTimeout(jakeVoiceTimeoutId);
+                jakeVoiceTimeoutId = null;
+            }
+            const btn = document.getElementById('jake_voice_btn');
+            if (btn) {
+                btn.textContent = '🎙️';
+                btn.classList.remove('listening');
+                btn.setAttribute('aria-pressed', 'false');
+            }
+        }
+
+        function toggleJakeTts() {
+            const btn = document.getElementById('jake_tts_btn');
+            const enabled = !(btn?.dataset.enabled === '1');
+            if (btn) {
+                btn.dataset.enabled = enabled ? '1' : '0';
+                btn.textContent = enabled ? '🔊' : '🔇';
+            }
+            if (!enabled && typeof window.speechSynthesis !== 'undefined') {
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        let jakeKnNoticeShown = false;
+
+        function getJakeVoicesAsync() {
+            if (typeof window.speechSynthesis === 'undefined') return [];
+            return window.speechSynthesis.getVoices() || [];
+        }
+        if (typeof window.speechSynthesis !== 'undefined') {
+            window.speechSynthesis.onvoiceschanged = function() {
+                getJakeVoicesAsync();
+            };
+        }
+
+        function speakJakeReply(text, lang) {
+            const btn = document.getElementById('jake_tts_btn');
+            if (!btn || btn.dataset.enabled !== '1') return;
+            if (typeof window.speechSynthesis === 'undefined' || !text) return;
+            try {
+                window.speechSynthesis.cancel();
+                const cleaned = text.replace(/[\u{1F300}-\u{1FAFF}•]/gu, '').trim();
+                if (!cleaned) return;
+                const utter = new SpeechSynthesisUtterance(cleaned);
+                const targetLocale = lang === 'kn' ? 'kn-IN' : 'en-IN';
+                const voices = getJakeVoicesAsync();
+                const match = voices.find(v => v.lang && v.lang.toLowerCase().startsWith(lang === 'kn' ? 'kn' : 'en'));
+                if (lang === 'kn' && !match) {
+                    if (!jakeKnNoticeShown) {
+                        jakeKnNoticeShown = true;
+                        setJakeStatus('Kannada voice is unavailable on this browser; showing bilingual text.', 'info');
+                    }
+                    return;
+                }
+                if (match) utter.voice = match;
+                utter.lang = targetLocale;
+                window.speechSynthesis.speak(utter);
+            } catch (_) {}
+        }
+
+        function stopJakeVoice(silent = false) {
+            if (typeof window.speechSynthesis !== 'undefined') {
+                try { window.speechSynthesis.cancel(); } catch (_) {}
+            }
+            if (jakeVoiceTimeoutId) {
+                clearTimeout(jakeVoiceTimeoutId);
+                jakeVoiceTimeoutId = null;
+            }
+            if (jakeRecognition) {
+                jakeUserAbortedVoice = silent;
+                try {
+                    jakeRecognition.onresult = null;
+                    jakeRecognition.onerror = null;
+                    jakeRecognition.onend = null;
+                    jakeRecognition.onstart = null;
+                    jakeRecognition.abort();
+                } catch (_) {
+                }
+                jakeRecognition = null;
+            }
+            resetJakeVoiceUI();
+            if (silent) {
+                setJakeStatus('');
+            }
+        }
+
+        function getJakeVoiceErrorMessage(errorCode) {
+            switch (errorCode) {
+                case 'not-allowed':
+                case 'service-not-allowed':
+                    return 'Microphone access is blocked. Please allow microphone permission in your browser.';
+                case 'no-speech':
+                    return 'No voice detected. Please try again or type your message.';
+                case 'audio-capture':
+                    return 'No microphone found. Please connect a microphone or type your message.';
+                case 'network':
+                    return 'Voice service connection issue. Please try again or type your message.';
+                case 'language-not-supported':
+                    return 'Selected language voice recognition is not supported on this device. Please type your message.';
+                default:
+                    return 'Voice input could not complete. Please try again or type your message.';
+            }
+        }
+
+        function startJakeVoice() {
+            if (jakeIsListening) {
+                stopJakeVoice(true);
+                return;
+            }
+
+            const isLocal = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
+            if (!window.isSecureContext && !isLocal) {
+                setJakeStatus('Microphone access requires HTTPS or localhost. Please type your message below.', 'warn');
+                return;
+            }
+
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            const lang = document.getElementById('jake_lang_select')?.value || 'en';
+            if (!SpeechRecognition) {
+                appendJakeMessage(
+                    'Voice input is not supported in this browser. Please type your message or use Chrome/Edge on HTTPS or localhost.',
+                    'bot'
+                );
+                return;
+            }
+
+            stopJakeVoice(true);
+            jakeUserAbortedVoice = false;
+
+            const btn = document.getElementById('jake_voice_btn');
+            const recog = new SpeechRecognition();
+            recog.lang = lang === 'kn' ? 'kn-IN' : 'en-IN';
+            recog.interimResults = false;
+            recog.maxAlternatives = 1;
+            recog.continuous = false;
+            jakeRecognition = recog;
+
+            recog.onstart = function() {
+                jakeIsListening = true;
+                if (btn) {
+                    btn.textContent = '🔴';
+                    btn.classList.add('listening');
+                    btn.setAttribute('aria-pressed', 'true');
+                }
+                setJakeStatus(
+                    lang === 'kn' ? 'ಕೇಳಿಸಿಕೊಳ್ಳಲಾಗುತ್ತಿದೆ... ಮಾತನಾಡಿ (ಕನ್ನಡ)' : 'Listening... speak now (English)',
+                    'info',
+                    true
+                );
+            };
+
+            recog.onresult = function(ev) {
+                const transcript = (ev.results && ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript || '').trim();
+                stopJakeVoice(false);
+                if (!transcript) {
+                    setJakeStatus('No voice detected. Please try again or type your message.', 'warn');
+                    return;
+                }
+                const input = document.getElementById('jake_input');
+                if (input) {
+                    input.value = transcript;
+                    input.focus();
+                }
+                setJakeStatus('Voice captured — review your text below and click Send (or press Enter).', 'info');
+            };
+
+            recog.onerror = function(ev) {
+                const errCode = ev?.error || '';
+                const wasAbortedByUser = jakeUserAbortedVoice && errCode === 'aborted';
+                stopJakeVoice(true);
+                if (wasAbortedByUser || errCode === 'aborted') return;
+                setJakeStatus(getJakeVoiceErrorMessage(errCode), 'warn');
+            };
+
+            recog.onend = function() {
+                jakeRecognition = null;
+                resetJakeVoiceUI();
+            };
+
+            try {
+                recog.start();
+                jakeVoiceTimeoutId = setTimeout(() => {
+                    if (jakeIsListening) {
+                        stopJakeVoice(true);
+                        setJakeStatus('No voice detected. Please try again or type your message.', 'warn');
+                    }
+                }, 12000);
+            } catch (_) {
+                stopJakeVoice(true);
+                setJakeStatus('Unable to start microphone capture. Please check permissions or type your message.', 'warn');
+            }
+        }
+
+        const JAKE_CHIPS_EN = [
+            "Today's calories?",
+            "My protein progress?",
+            "Suggest a meal.",
+            "Show my recent meals.",
+            "Explain my food analysis."
+        ];
+        const JAKE_CHIPS_KN = [
+            "ಇಂದಿನ ಕ್ಯಾಲೊರಿ ಎಷ್ಟು? (Calories)",
+            "ನಾನು ಇಂದು ಏನು ತಿಂದೆ? (Meals)",
+            "ಊಟದ ಸಲಹೆ ಕೊಡು (Suggest meal)",
+            "ನನ್ನ ಆಹಾರ ವಿಶ್ಲೇಷಣೆ (Analysis)"
+        ];
+
+        document.getElementById('jake_lang_select')?.addEventListener('change', function() {
+            if (jakeIsListening) {
+                stopJakeVoice(true);
+            }
+            jakeKnNoticeShown = false;
+            setJakeStatus('');
+            const isKn = this.value === 'kn';
+            const input = document.getElementById('jake_input');
+            if (input) {
+                input.placeholder = isKn
+                    ? 'ಕನ್ನಡ ಅಥವಾ English ನಲ್ಲಿ ಕೇಳಿ...'
+                    : 'Ask Jake in English or ಕನ್ನಡ...';
+            }
+            if (isKn) {
+                const voices = getJakeVoicesAsync();
+                const hasKnVoice = voices.some(v => v.lang && v.lang.toLowerCase().startsWith('kn'));
+                const hasRecog = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+                if (!hasKnVoice) {
+                    setJakeStatus(
+                        hasRecog
+                            ? 'Kannada voice output is unavailable in this browser; Kannada text & voice input remain available.'
+                            : 'Browser voice is unavailable here; type your Kannada or English question below.',
+                        'info'
+                    );
+                }
+            }
+            renderJakeChips(isKn ? JAKE_CHIPS_KN : JAKE_CHIPS_EN);
+        });
     </script>
 
     {% block scripts %}{% endblock %}
