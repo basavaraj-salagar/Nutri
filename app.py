@@ -470,6 +470,9 @@ def api_recalculate_totals():
     """Computes meal-level totals from edited item payloads safely."""
     data = request.get_json(silent=True) or {}
     items = data.get("items") or []
+    if not isinstance(items, list):
+        return jsonify({"success": False, "error": "items must be a list."}), 400
+    items = [item for item in items if isinstance(item, dict)]
     totals = ai_service.compute_meal_totals(items)
     return jsonify({"success": True, "totals": totals})
 
@@ -561,6 +564,9 @@ def api_analyze_ingredients():
             raw_ingredients = json.loads(raw_ingredients)
         except Exception:
             raw_ingredients = []
+    if not isinstance(raw_ingredients, list):
+        return jsonify({"success": False, "error": "ingredients must be a list."}), 400
+    raw_ingredients = [ing for ing in raw_ingredients if isinstance(ing, dict)]
 
     analysis = ai_service.analyze_structured_ingredients(
         dish_name=dish_name,
@@ -1133,7 +1139,7 @@ def track_order_view(order_id):
     assigned rider info, delivery address, and nutrition summary.
     """
     order_data = database.get_order_details(order_id)
-    if not order_data:
+    if not order_data or order_data["order"]["user_id"] != session.get("user_id", 1):
         flash("Order not found.", "error")
         return redirect(url_for("delivery_view"))
 
@@ -1150,7 +1156,7 @@ def orders_history_view():
     """
     Lists customer delivery order history with status, items, and re-track options.
     """
-    orders = database.get_all_orders()
+    orders = database.get_orders_for_user(session.get("user_id", 1))
     return render_template(
         "orders.html",
         orders=orders,
@@ -1172,6 +1178,9 @@ def api_update_order_status(order_id):
         "Out for Delivery",
         "Delivered"
     ]
+    order_data = database.get_order_details(order_id)
+    if not order_data or order_data["order"]["user_id"] != session.get("user_id", 1):
+        return jsonify({"success": False, "error": "Order not found."}), 404
     if new_status in valid_statuses:
         database.update_order_status(order_id, new_status)
         return jsonify({"success": True, "status": new_status})
@@ -1236,8 +1245,10 @@ def login_view():
             session["user_name"] = user["name"]
             session["user_email"] = user["email"]
             flash(f"Welcome back, {user['name']}! 👋", "success")
-            next_url = request.args.get("next")
-            return redirect(next_url or url_for("dashboard_view"))
+            next_url = request.args.get("next") or ""
+            if not (next_url.startswith("/") and not next_url.startswith("//") and "\\" not in next_url):
+                next_url = url_for("dashboard_view")
+            return redirect(next_url)
         else:
             flash("Invalid email or password. Please try again.", "error")
 
@@ -1262,30 +1273,15 @@ def logout_view():
 @app.route("/forgot-password", methods=["GET", "POST"])
 def forgot_password_view():
     """Forgot password interface."""
+    # Resetting by email alone would let anyone take over any account, and no
+    # email service is configured to send a verified reset link, so this page
+    # never changes passwords.
     if request.method == "POST":
-        email = request.form.get("email", "").strip()
-        new_password = request.form.get("new_password", "")
-        confirm_password = request.form.get("confirm_password", "")
-
-        if not email or not new_password:
-            flash("Please fill in all fields.", "error")
-            return render_template("auth/forgot_password.html", active_page="forgot_password")
-
-        if len(new_password) < 6:
-            flash("Password must be at least 6 characters long.", "error")
-            return render_template("auth/forgot_password.html", active_page="forgot_password")
-
-        if new_password != confirm_password:
-            flash("Passwords do not match.", "error")
-            return render_template("auth/forgot_password.html", active_page="forgot_password")
-
-        success = database.reset_user_password(email, new_password)
-        if success:
-            flash("Your password has been reset successfully! Please log in.", "success")
-            return redirect(url_for("login_view"))
-        else:
-            flash("No account was found with that email address.", "error")
-
+        flash(
+            "Self-service password reset is not available yet. If you are logged in, "
+            "change your password in Settings. Otherwise, contact support.",
+            "error",
+        )
     return render_template("auth/forgot_password.html", active_page="forgot_password")
 
 
@@ -1625,10 +1621,15 @@ def settings_view():
         # Handle password change if provided
         new_password = request.form.get("new_password", "")
         if new_password:
-            if len(new_password) < 6:
+            current_password = request.form.get("current_password", "")
+            if "user_id" not in session or not user:
+                flash("Please log in to change your password.", "error")
+            elif len(new_password) < 6:
                 flash("New password must be at least 6 characters.", "error")
+            elif not database.authenticate_user(user["email"], current_password):
+                flash("Current password is incorrect. Password was not changed.", "error")
             else:
-                database.reset_user_password(user["email"] if user else "alex@example.com", new_password)
+                database.reset_user_password(user["email"], new_password)
                 flash("🔒 Password updated successfully!", "success")
 
         flash("⚙️ Preferences saved successfully!", "success")
