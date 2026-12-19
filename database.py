@@ -1389,6 +1389,17 @@ def get_all_orders():
     return orders
 
 
+def get_orders_for_user(user_id):
+    """Fetches one user's delivery orders sorted newest first."""
+    init_db()
+    conn = get_db_connection()
+    orders = conn.execute(
+        "SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC", (user_id,)
+    ).fetchall()
+    conn.close()
+    return orders
+
+
 def update_order_status(order_id, new_status):
     """Updates the live status of an order."""
     init_db()
