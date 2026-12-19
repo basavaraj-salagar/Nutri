@@ -12,6 +12,10 @@ Combines:
    visible food pixel masks & annotated visual overlay output
 """
 
+# Defer annotation evaluation so hints like `np.ndarray` don't crash when numpy/cv2 are absent (e.g. Vercel).
+from __future__ import annotations
+
+import importlib.util
 import logging
 import os
 import threading
@@ -27,11 +31,17 @@ try:
 except ImportError:
     np = None
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps, ImageStat, UnidentifiedImageError
 
 import food_knowledge
 
 logger = logging.getLogger(__name__)
+
+ML_STACK_AVAILABLE = (
+    cv2 is not None
+    and np is not None
+    and all(importlib.util.find_spec(mod) is not None for mod in ("torch", "transformers"))
+)
 
 # Allowed image formats (supports desktop/mobile/web saves including AVIF & JFIF; keeps GIF rejected)
 ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "webp", "avif", "jfif", "bmp"}
@@ -233,8 +243,8 @@ def validate_and_load_image(filepath: str, original_filename: str = "") -> Tuple
                     "code": "IMAGE_TOO_SMALL",
                     "message": f"Image resolution ({w}x{h}) is too small for reliable food recognition (minimum {MIN_IMAGE_DIM}x{MIN_IMAGE_DIM}).",
                 }
-            arr = np.asarray(img)
-            if float(np.std(arr)) < 2.0:
+            channel_stddev = ImageStat.Stat(img).stddev
+            if max(channel_stddev) < 2.0:
                 return None, {}, {
                     "code": "BLANK_IMAGE",
                     "message": "The uploaded image appears blank or solid-colored with no visible food.",
@@ -847,9 +857,29 @@ def analyze_food_image(
             "model_status": REGISTRY.status_summary(),
         }
 
+    if not ML_STACK_AVAILABLE:
+        return {
+            "validation_ok": True,
+            "image_meta": img_meta,
+            "error": {
+                "code": "MODEL_UNAVAILABLE",
+                "message": (
+                    "AI photo recognition isn't available on this server. "
+                    "Please use manual food entry or the ingredient analyzer instead."
+                ),
+            },
+            "is_food_image": True,
+            "top_5_predictions": [],
+            "detected_regions": [],
+            "plate_info": None,
+            "annotated_image_filename": None,
+            "low_confidence": True,
+            "warnings": ["AI vision libraries (torch/transformers/opencv) are not installed; manual entry is available."],
+            "model_status": REGISTRY.status_summary(),
+        }
+
     w, h = pil_img.size
     img_area_px = w * h
-    bgr_img = cv2.cvtColor(np.asarray(pil_img), cv2.COLOR_RGB2BGR)
 
     # 1. Global Food-101 + CLIP classification
     f101_global = _classify_food101(pil_img, top_k=5)
@@ -908,6 +938,7 @@ def analyze_food_image(
         }
 
     # 3. Plate & Multi-Region Segmentation
+    bgr_img = cv2.cvtColor(np.asarray(pil_img), cv2.COLOR_RGB2BGR)
     plate_info = _detect_plate_circle(bgr_img)
     proposals = _propose_visual_food_regions(bgr_img, detr_info, plate_info)
 
